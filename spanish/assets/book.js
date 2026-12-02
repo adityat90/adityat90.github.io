@@ -273,8 +273,36 @@
   }
   d.addEventListener('click', (e) => {
     const el = e.target.closest('.say, .say-btn');
-    if (el) { e.preventDefault(); speak(el.dataset.say, el); }
+    if (el) { e.preventDefault(); speak(el.dataset.say, el); showTip(el, true); } else hideTip();
   });
+  // ---------- English tooltip for Spanish words (tap on mobile, hover on desktop) ----------
+  const tip = d.createElement('div');
+  tip.id = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+  d.body.appendChild(tip);
+  let tipT;
+  function showTip(el, sticky) {
+    if (!el.dataset.en) return;
+    clearTimeout(tipT);
+    tip.innerHTML = '<span class="tip-en">' + el.dataset.en.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;')) + '</span>';
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    let x = r.left + r.width / 2 - tw / 2;
+    x = Math.max(8, Math.min(x, innerWidth - tw - 8));
+    let y = r.top - th - 8; let below = false;
+    if (y < 56) { y = r.bottom + 8; below = true; }
+    tip.style.left = x + 'px'; tip.style.top = (y + scrollY) + 'px';
+    tip.classList.toggle('below', below);
+    tip.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
+    if (sticky) tipT = setTimeout(hideTip, 4000);
+  }
+  function hideTip() { tip.hidden = true; }
+  const canHover = matchMedia('(hover: hover)').matches;
+  if (canHover) {
+    d.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('.say[data-en]'); if (el) showTip(el, false); });
+    d.addEventListener('mouseout', (e) => { const el = e.target.closest && e.target.closest('.say[data-en]'); if (el && !el.contains(e.relatedTarget)) { clearTimeout(tipT); tipT = setTimeout(hideTip, 150); } });
+  }
+  d.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('.say[data-en]')) showTip(e.target, false); });
+  addEventListener('scroll', () => { if (!tip.hidden && !canHover) hideTip(); }, { passive: true });
   d.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('say')) { e.preventDefault(); speak(e.target.dataset.say, e.target); } });
   $('#voice-test').onclick = () => speak('Hola, ¿qué tal? Bienvenido a tu libro de español.');
 
