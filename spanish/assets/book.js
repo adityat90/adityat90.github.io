@@ -24,9 +24,9 @@
   // ---------- prefs: theme, font, focus ----------
   const segOn = () => {
     $$('#theme-seg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === html.dataset.theme));
-    $('#focus-toggle').textContent = html.classList.contains('focus') ? 'Desactivar' : 'Activar';
+    $('#focus-toggle').innerHTML = html.classList.contains('focus') ? 'Desactivar<small>Turn off</small>' : 'Activar<small>Turn on</small>';
     $('#focus-toggle').classList.toggle('on', html.classList.contains('focus'));
-    $('#accent-toggle').textContent = st.prefs.strict ? 'Estricto' : 'Flexible';
+    $('#accent-toggle').innerHTML = st.prefs.strict ? 'Estricto<small>Strict</small>' : 'Flexible<small>Lenient</small>';
     $('#accent-toggle').classList.toggle('on', !!st.prefs.strict);
   };
   $$('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
@@ -41,7 +41,7 @@
   const setFocus = (on) => { html.classList.toggle('focus', on); st.prefs.focus = on; save(); segOn(); };
   $('#focus-toggle').onclick = () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; };
   $('#focus-exit').onclick = () => setFocus(false);
-  $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Acentos estrictos: una tilde que falta cuenta como error.' : 'Acentos flexibles: se acepta, pero te avisamos.'); };
+  $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Estricto · Strict: a missing accent counts as wrong.' : 'Flexible · Lenient: a missing accent is accepted, with a warning.'); };
   $('#btn-settings').onclick = (e) => { e.stopPropagation(); const s = $('#settings'); s.hidden = !s.hidden; segOn(); };
   d.addEventListener('click', (e) => { const s = $('#settings'); if (!s.hidden && !s.contains(e.target) && e.target.id !== 'btn-settings') s.hidden = true; });
   segOn();
@@ -83,8 +83,8 @@
   if (resumeEl) {
     const L = prevLast && prevLast.u !== PAGE ? prevLast : null;
     resumeEl.innerHTML = L
-      ? `<div class="resume">📖 <span>Continúa donde lo dejaste:</span> <a href="${ROOT}${L.u}?resume">${L.t}</a> <small>(${Math.round(L.y * 100)}%)</small></div>`
-      : `<div class="resume">👋 <span>¡Bienvenido! Empieza por el</span> <a href="${ROOT}ch01/index.html">Capítulo 1</a></div>`;
+      ? `<div class="resume">📖 <span>Continúa donde lo dejaste · Continue where you left off:</span> <a href="${ROOT}${L.u}?resume">${L.t}</a> <small>(${Math.round(L.y * 100)}%)</small></div>`
+      : `<div class="resume">👋 <span>¡Bienvenido! · Welcome! Start with</span> <a href="${ROOT}ch01/index.html">Capítulo 1 · Chapter 1</a></div>`;
   }
 
   // ---------- progress ----------
@@ -94,14 +94,14 @@
       if (filter && !filter(m)) continue;
       total++; n += m.n;
       const s = st.ex[id];
-      if (s && s.r) { c += Math.min(s.r[0], m.n); if (s.r[0] >= m.n) done++; }
+      if (s && s.r && s.h === m.h) { c += Math.min(s.r[0], m.n); if (s.r[0] >= m.n) done++; }
     }
     return { c, n, done, total, pct: n ? Math.round((c / n) * 100) : 0 };
   }
   function pageDone(u) {
     const ids = Object.entries(BOOK.ex).filter(([, m]) => m.p === u);
     if (!ids.length) return st.seen[u] ? 'visited' : '';
-    return ids.every(([id, m]) => st.ex[id] && st.ex[id].r && st.ex[id].r[0] >= m.n) ? 'done' : st.seen[u] ? 'visited' : '';
+    return ids.every(([id, m]) => st.ex[id] && st.ex[id].h === m.h && st.ex[id].r && st.ex[id].r[0] >= m.n) ? 'done' : st.seen[u] ? 'visited' : '';
   }
   function refreshNav() {
     $$('#sidebar a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
@@ -129,7 +129,10 @@
     const id = sec.dataset.ex;
     const type = sec.dataset.type;
     const items = $$('.ex-item', sec);
-    const saved = (st.ex[id] = st.ex[id] || {});
+    let saved = (st.ex[id] = st.ex[id] || {});
+    // Drill content changed since the answers were saved → start it fresh.
+    if (saved.h !== sec.dataset.h) saved = st.ex[id] = {};
+    saved.h = sec.dataset.h;
     saved.v = saved.v || {};
     items.forEach((li, i) => {
       li._a = decode(li.dataset.a);
@@ -176,7 +179,7 @@
         }
         const m = $('.mark', li);
         m.className = 'mark ' + (res === 'empty' ? '' : res);
-        m.innerHTML = res === 'ok' ? '✓' : res === 'near' ? '≈ <small>¡Ojo con las tildes!</small>' : res === 'bad' ? '✗' : '';
+        m.innerHTML = res === 'ok' ? '✓' : res === 'near' ? '≈ <small>¡Ojo con las tildes! · Check the accents</small>' : res === 'bad' ? '✗' : '';
         if (res !== 'empty') answered++;
         if (res === 'ok') ok++;
         if (res === 'near') near++;
@@ -188,9 +191,9 @@
       showScore();
       refreshNav();
       if (!silent) {
-        if (credit === items.length) toast(near && !st.prefs.strict ? '¡Muy bien! Todo correcto (revisa las tildes).' : '¡Perfecto! 🎉 Todo correcto.');
-        else if (answered < items.length) toast(`${credit}/${items.length} correctas · faltan ${items.length - answered} por responder`);
-        else toast(`${credit}/${items.length} correctas. Corrige las marcadas con ✗ y vuelve a comprobar.`);
+        if (credit === items.length) toast(near && !st.prefs.strict ? '¡Muy bien! · Well done! All correct — but check the accents marked ≈.' : '¡Perfecto! 🎉 · Perfect! All correct.');
+        else if (answered < items.length) toast(`${credit}/${items.length} correctas · correct — ${items.length - answered} sin responder · unanswered`);
+        else toast(`${credit}/${items.length} correctas · correct. Fix the ones marked ✗ and check again.`);
       }
     }
     function showScore() {
@@ -200,7 +203,7 @@
     }
     $('.ex-check', sec).onclick = () => check(false);
     $('.ex-reset', sec).onclick = () => {
-      if (!confirm('¿Borrar tus respuestas de este ejercicio?')) return;
+      if (!confirm('¿Borrar tus respuestas? · Clear your answers for this exercise?')) return;
       saved.v = {}; delete saved.r; save();
       $$('input[data-b]', sec).forEach((x) => { x.value = ''; x.classList.remove('ok', 'bad', 'near'); });
       $$('.opt', sec).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
@@ -217,8 +220,8 @@
     const chapters = [...new Set(BOOK.pages.map((p) => p.c).filter(Boolean))];
     const all = stats();
     const seenN = BOOK.pages.filter((p) => st.seen[p.u]).length;
-    let h = `<p><span class="prog-big">${all.pct}%</span> de todos los ejercicios correctos · ${all.done}/${all.total} ejercicios perfectos · ${seenN}/${BOOK.pages.length} páginas leídas</p>`;
-    h += '<div class="table-wrap"><table class="prog-table"><thead><tr><th>Capítulo</th><th>Ejercicios</th><th>Aciertos</th><th>Progreso</th></tr></thead><tbody>';
+    let h = `<p><span class="prog-big">${all.pct}%</span> correcto · of all drill items correct<br>${all.done}/${all.total} ejercicios perfectos · drills 100% correct<br>${seenN}/${BOOK.pages.length} páginas leídas · pages read</p>`;
+    h += '<div class="table-wrap"><table class="prog-table"><thead><tr><th>Capítulo · Chapter</th><th>Ejercicios · Drills</th><th>Aciertos · Correct</th><th>Progreso · Progress</th></tr></thead><tbody>';
     for (const c of chapters) {
       const s = stats((m) => m.c === c);
       const first = BOOK.pages.find((p) => p.c === c);
@@ -226,17 +229,17 @@
     }
     h += '</tbody></table></div>';
     // per-page detail
-    h += '<h2 id="detalle">Detalle por página</h2><div class="table-wrap"><table><thead><tr><th>Página</th><th>Estado</th><th>Ejercicios</th></tr></thead><tbody>';
+    h += '<h2 id="detalle">Detalle por página · Page by page</h2><div class="table-wrap"><table><thead><tr><th>Página · Page</th><th>Estado · Status</th><th>Ejercicios · Drills</th></tr></thead><tbody>';
     for (const p of BOOK.pages) {
       const exs = Object.entries(BOOK.ex).filter(([, m]) => m.p === p.u);
       if (!exs.length && !p.c) continue;
       const pd = pageDone(p.u);
-      const cells = exs.map(([id, m]) => { const s = st.ex[id]; const r = s && s.r ? s.r[0] : null; return `<a href="${ROOT}${p.u}#ex-${id.replace(/[^a-zA-Z0-9]+/g, '-')}" title="${id}">${r == null ? '·' : r >= m.n ? '✓' : r + '/' + m.n}</a>`; }).join(' ');
-      h += `<tr><td><a href="${ROOT}${p.u}">${p.t}</a></td><td>${pd === 'done' ? '✅ Completa' : pd === 'visited' ? '👀 Leída' : '—'}</td><td>${cells || '—'}</td></tr>`;
+      const cells = exs.map(([id, m]) => { const s = st.ex[id]; const r = s && s.r && s.h === m.h ? s.r[0] : null; return `<a href="${ROOT}${p.u}#ex-${id.replace(/[^a-zA-Z0-9]+/g, '-')}" title="${id}">${r == null ? '·' : r >= m.n ? '✓' : r + '/' + m.n}</a>`; }).join(' ');
+      h += `<tr><td><a href="${ROOT}${p.u}">${p.t}</a></td><td>${pd === 'done' ? '✅ Completa · Done' : pd === 'visited' ? '👀 Leída · Read' : '—'}</td><td>${cells || '—'}</td></tr>`;
     }
     h += '</tbody></table></div>';
-    h += `<h2 id="copia">Copia de seguridad</h2><p>Tu progreso se guarda en este navegador (localStorage). Para pasarlo a otro dispositivo, exporta y luego importa el archivo.</p>
-      <p><button class="btn" id="exp">Exportar progreso</button> <label class="btn ghost" style="display:inline-block">Importar… <input type="file" id="imp" accept=".json,application/json" hidden></label> <button class="btn ghost" id="rst">Borrar todo</button></p>`;
+    h += `<h2 id="copia">Copia de seguridad · Backup</h2><p>Your progress is saved in this browser only. To move it to another device, <b>export</b> it here and <b>import</b> the file there.</p>
+      <p><button class="btn" id="exp">Exportar · Export</button> <label class="btn ghost" style="display:inline-block">Importar · Import… <input type="file" id="imp" accept=".json,application/json" hidden></label> <button class="btn ghost" id="rst">Borrar todo · Reset all</button></p>`;
     pr.innerHTML = h;
     $('#exp').onclick = () => {
       const a = d.createElement('a');
@@ -245,9 +248,9 @@
     };
     $('#imp').onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
-      f.text().then((t) => { const o = JSON.parse(t); if (!o.ex) throw new Error('formato'); st = o; save(true); location.reload(); }).catch(() => toast('Archivo no válido'));
+      f.text().then((t) => { const o = JSON.parse(t); if (!o.ex) throw new Error('formato'); st = o; save(true); location.reload(); }).catch(() => toast('Archivo no válido · Invalid file'));
     };
-    $('#rst').onclick = () => { if (confirm('¿Borrar TODO tu progreso y respuestas? No se puede deshacer.')) { const p = st.prefs; st = { prefs: p, ex: {}, seen: {} }; save(true); location.reload(); } };
+    $('#rst').onclick = () => { if (confirm('¿Borrar TODO? · Delete ALL your progress and answers? This cannot be undone.')) { const p = st.prefs; st = { prefs: p, ex: {}, seen: {} }; save(true); location.reload(); } };
   }
 
   // ---------- speech ----------
@@ -259,14 +262,14 @@
   };
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function speak(text, el) {
-    if (!('speechSynthesis' in window)) { toast('Tu navegador no tiene síntesis de voz.'); return; }
+    if (!('speechSynthesis' in window)) { toast('Sin voz · Your browser has no text-to-speech.'); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = voice ? voice.lang : 'es-ES'; if (voice) u.voice = voice;
     u.rate = el && el._slow ? 0.6 : 0.85;
     if (el) { el._slow = !el._slow; el.classList.add('speaking'); u.onend = u.onerror = () => el.classList.remove('speaking'); }
     speechSynthesis.speak(u);
-    if (!voice && !speak._warned) { speak._warned = true; toast('No hay voz en español instalada; puede sonar con acento inglés.'); }
+    if (!voice && !speak._warned) { speak._warned = true; toast('No Spanish voice installed — add "Spanish (Spain)" in your device settings for a better accent.'); }
   }
   d.addEventListener('click', (e) => {
     const el = e.target.closest('.say, .say-btn');
@@ -301,7 +304,7 @@
       res.push({ doc, score, hl: (at ? '…' : '') + hl + '…' });
     }
     res.sort((a, b) => b.score - a.score);
-    sr.innerHTML = res.slice(0, 40).map((r) => `<li><a href="${ROOT}${r.doc.u}"><b>${r.doc.t}</b>${r.hl}</a></li>`).join('') || '<li style="padding:8px;color:var(--fg2)">Sin resultados</li>';
+    sr.innerHTML = res.slice(0, 40).map((r) => `<li><a href="${ROOT}${r.doc.u}"><b>${r.doc.t}</b>${r.hl}</a></li>`).join('') || '<li style="padding:8px;color:var(--fg2)">Sin resultados · No results</li>';
   }
   si.addEventListener('input', runSearch);
   $('#btn-search').onclick = () => (sb.hidden ? openSearch() : (sb.hidden = true));
