@@ -339,3 +339,16 @@ html:not(.nogender) .tr-choice .c-f { border-color: var(--gf); color: var(--gf);
 .ex .opt.sol-opt::after { content: " ✓"; color: var(--ok); font-weight: 700; }
 .ex .sol-why { display: block; margin-top: 4px; font: .85em/1.4 var(--sans); color: var(--fg2); }
 .ex .sol-why::before { content: "💡 "; }
+
+/* ---------- preferences page ---------- */
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.side-prefs { text-decoration: none; font-size: 18px; padding: 2px 6px; border-radius: 8px; }
+.side-prefs:hover { background: var(--bg3); }
+#settings .set-more { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: 600 13px var(--sans); color: var(--link); text-decoration: none; text-align: center; }
+.pref-list { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); font-family: var(--sans); margin: .5em 0 1.2em; }
+.pref { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.pref:first-child { border-top: 0; }
+.pref-txt { font-size: 15px; }
+.pref-txt small { display: block; font-size: 13px; color: var(--fg2); margin-top: 2px; line-height: 1.4; }
+.pref .seg { flex-shrink: 0; }
+@media (max-width: 600px) { .pref { flex-direction: column; align-items: stretch; } .pref .seg { align-self: flex-start; flex-wrap: wrap; } }

@@ -22,36 +22,32 @@
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), Math.max(5000, msg.length * 70)); };
   $('#toast').addEventListener('click', (e) => e.currentTarget.classList.remove('show'));
 
-  // ---------- prefs: theme, font, focus ----------
+  // ---------- prefs (controls live in the Aa panel and on the preferences page) ----------
+  const on = (sel, fn) => $$(sel).forEach((b) => b.addEventListener('click', fn));
+  const setBtn = (sel, isOn, yes, no) => $$(sel).forEach((b) => { b.innerHTML = isOn ? yes : no; b.classList.toggle('on', !!isOn); });
   const segOn = () => {
-    $$('#theme-seg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === html.dataset.theme));
-    $('#focus-toggle').innerHTML = html.classList.contains('focus') ? 'Desactivar<small>Turn off</small>' : 'Activar<small>Turn on</small>';
-    $('#focus-toggle').classList.toggle('on', html.classList.contains('focus'));
-    $('#accent-toggle').innerHTML = st.prefs.strict ? 'Estricto<small>Strict</small>' : 'Flexible<small>Lenient</small>';
-    $('#accent-toggle').classList.toggle('on', !!st.prefs.strict);
-    $('#sol-toggle').innerHTML = st.prefs.sol ? 'Mostrar<small>Show</small>' : 'Ocultar<small>Hide</small>';
-    $('#sol-toggle').classList.toggle('on', !!st.prefs.sol);
-    const gOn = st.prefs.gender !== false;
-    $('#gender-toggle').innerHTML = gOn ? 'Activados<small>On</small>' : 'Desactivados<small>Off</small>';
-    $('#gender-toggle').classList.toggle('on', gOn);
+    $$('.js-theme button').forEach((b) => b.classList.toggle('on', b.dataset.theme === html.dataset.theme));
+    setBtn('.js-focus', html.classList.contains('focus'), 'Desactivar<small>Turn off</small>', 'Activar<small>Turn on</small>');
+    setBtn('.js-accent', st.prefs.strict, 'Estricto<small>Strict</small>', 'Flexible<small>Lenient</small>');
+    setBtn('.js-sol', st.prefs.sol, 'Mostrar<small>Show</small>', 'Ocultar<small>Hide</small>');
+    setBtn('.js-gender', st.prefs.gender !== false, 'Activados<small>On</small>', 'Desactivados<small>Off</small>');
+    $$('.js-fs-val').forEach((x) => { x.textContent = (st.prefs.font || BASE_FS) + ' px'; });
   };
-  $$('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
-    html.dataset.theme = st.prefs.theme = b.dataset.theme; save(); segOn();
-  }));
+  on('.js-theme button', (e) => { html.dataset.theme = st.prefs.theme = e.currentTarget.dataset.theme; save(); segOn(); });
   const BASE_FS = innerWidth <= 600 ? 17 : 18;
-  const setFs = (n) => { n = Math.max(14, Math.min(26, n)); st.prefs.font = n; html.style.setProperty('--fs', n + 'px'); save(); };
+  const setFs = (n) => { n = Math.max(14, Math.min(26, n)); st.prefs.font = n; html.style.setProperty('--fs', n + 'px'); save(); segOn(); };
   const curFs = () => st.prefs.font || BASE_FS;
-  $('#fs-minus').onclick = () => setFs(curFs() - 1);
-  $('#fs-plus').onclick = () => setFs(curFs() + 1);
-  $('#fs-reset').onclick = () => { delete st.prefs.font; html.style.removeProperty('--fs'); save(); };
-  const setFocus = (on) => { html.classList.toggle('focus', on); st.prefs.focus = on; save(); segOn(); };
-  $('#focus-toggle').onclick = () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; };
+  on('.js-fs-minus', () => setFs(curFs() - 1));
+  on('.js-fs-plus', () => setFs(curFs() + 1));
+  on('.js-fs-reset', () => { delete st.prefs.font; html.style.removeProperty('--fs'); save(); segOn(); });
+  const setFocus = (v) => { html.classList.toggle('focus', v); st.prefs.focus = v; save(); segOn(); };
+  on('.js-focus', () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; });
   $('#focus-exit').onclick = () => setFocus(false);
-  $('#sol-toggle').onclick = () => { st.prefs.sol = !st.prefs.sol; save(); segOn(); $$('section.ex').forEach((s) => s._sol && s._sol()); toast(st.prefs.sol ? 'Soluciones visibles · Solutions are shown under each drill after you check it. Your answers are not changed.' : 'Soluciones ocultas · Solutions hidden — use the answer-key pages.'); };
-  $('#gender-toggle').onclick = () => { st.prefs.gender = st.prefs.gender === false; html.classList.toggle('nogender', st.prefs.gender === false); save(); segOn(); toast(st.prefs.gender === false ? 'Colores de género desactivados · Gender colours off' : 'Azul = masculino (el) · Blue = masculine — Naranja = femenino (la) · Orange = feminine'); };
-  $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Estricto · Strict: a missing accent counts as wrong.' : 'Flexible · Lenient: a missing accent is accepted, with a warning.'); };
-  $('#btn-settings').onclick = (e) => { e.stopPropagation(); const s = $('#settings'); s.hidden = !s.hidden; segOn(); };
-  d.addEventListener('click', (e) => { const s = $('#settings'); if (!s.hidden && !s.contains(e.target) && e.target.id !== 'btn-settings') s.hidden = true; });
+  on('.js-sol', () => { st.prefs.sol = !st.prefs.sol; save(); segOn(); $$('section.ex').forEach((x) => x._sol && x._sol()); toast(st.prefs.sol ? 'Soluciones visibles · Solutions are shown under each drill after you check it. Your answers are not changed.' : 'Soluciones ocultas · Solutions hidden — use the answer-key pages.'); });
+  on('.js-gender', () => { st.prefs.gender = st.prefs.gender === false; html.classList.toggle('nogender', st.prefs.gender === false); save(); segOn(); toast(st.prefs.gender === false ? 'Colores de género desactivados · Gender colours off' : 'Azul = masculino (el) · Blue = masculine — Naranja = femenino (la) · Orange = feminine'); });
+  on('.js-accent', () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Estricto · Strict: a missing accent counts as wrong.' : 'Flexible · Lenient: a missing accent is accepted, with a warning.'); });
+  $('#btn-settings').onclick = (e) => { e.stopPropagation(); const p = $('#settings'); p.hidden = !p.hidden; segOn(); };
+  d.addEventListener('click', (e) => { const p = $('#settings'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'btn-settings') p.hidden = true; });
   segOn();
 
   // focus mode: reveal top bar when scrolling up
@@ -341,7 +337,7 @@
   d.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('.say[data-en]')) showTip(e.target, false); });
   addEventListener('scroll', () => { if (!tip.hidden && !canHover) hideTip(); }, { passive: true });
   d.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('say')) { e.preventDefault(); speak(e.target.dataset.say, e.target); } });
-  $('#voice-test').onclick = () => speak('Hola, ¿qué tal? Bienvenido a tu libro de español.');
+  on('.js-voice', () => speak('Hola, ¿qué tal? Bienvenido a tu libro de español.'));
 
   // ---------- search ----------
   const sb = $('#searchbox'), si = $('#search-input'), sr = $('#search-results');
