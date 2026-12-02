@@ -29,6 +29,8 @@
     $('#focus-toggle').classList.toggle('on', html.classList.contains('focus'));
     $('#accent-toggle').innerHTML = st.prefs.strict ? 'Estricto<small>Strict</small>' : 'Flexible<small>Lenient</small>';
     $('#accent-toggle').classList.toggle('on', !!st.prefs.strict);
+    $('#sol-toggle').innerHTML = st.prefs.sol ? 'Mostrar<small>Show</small>' : 'Ocultar<small>Hide</small>';
+    $('#sol-toggle').classList.toggle('on', !!st.prefs.sol);
     const gOn = st.prefs.gender !== false;
     $('#gender-toggle').innerHTML = gOn ? 'Activados<small>On</small>' : 'Desactivados<small>Off</small>';
     $('#gender-toggle').classList.toggle('on', gOn);
@@ -45,6 +47,7 @@
   const setFocus = (on) => { html.classList.toggle('focus', on); st.prefs.focus = on; save(); segOn(); };
   $('#focus-toggle').onclick = () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; };
   $('#focus-exit').onclick = () => setFocus(false);
+  $('#sol-toggle').onclick = () => { st.prefs.sol = !st.prefs.sol; save(); segOn(); $$('section.ex').forEach((s) => s._sol && s._sol()); toast(st.prefs.sol ? 'Soluciones visibles · Solutions are shown under each drill after you check it. Your answers are not changed.' : 'Soluciones ocultas · Solutions hidden — use the answer-key pages.'); };
   $('#gender-toggle').onclick = () => { st.prefs.gender = st.prefs.gender === false; html.classList.toggle('nogender', st.prefs.gender === false); save(); segOn(); toast(st.prefs.gender === false ? 'Colores de género desactivados · Gender colours off' : 'Azul = masculino (el) · Blue = masculine — Naranja = femenino (la) · Orange = feminine'); };
   $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Estricto · Strict: a missing accent counts as wrong.' : 'Flexible · Lenient: a missing accent is accepted, with a warning.'); };
   $('#btn-settings').onclick = (e) => { e.stopPropagation(); const s = $('#settings'); s.hidden = !s.hidden; segOn(); };
@@ -194,6 +197,7 @@
       saved.at = Date.now();
       save();
       showScore();
+      sec._sol();
       refreshNav();
       if (!silent) {
         if (credit === items.length) toast(near && !st.prefs.strict ? '¡Muy bien! · Well done! All correct — but check the accents marked ≈.' : '¡Perfecto! 🎉 · Perfect! All correct.');
@@ -202,14 +206,11 @@
       }
     }
     // inline solutions: shown next to the reader's answers, which are left exactly as typed
-    const solBtn = $('.ex-sol', sec);
     const escH = (x) => String(x).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
     function showSolutions(on) {
-      saved.sol = on; save();
       $$('.sol, .sol-why', sec).forEach((x) => x.remove());
       $$('.opt.sol-opt', sec).forEach((x) => x.classList.remove('sol-opt'));
       sec.classList.toggle('sol-on', on);
-      solBtn.innerHTML = on ? 'Ocultar soluciones <small>· Hide solutions</small>' : 'Ver soluciones <small>· Show solutions</small>';
       if (!on) return;
       items.forEach((li) => {
         if (type === 'choice') {
@@ -229,9 +230,8 @@
         }
       });
     }
-    solBtn.onclick = () => showSolutions(!saved.sol);
+    sec._sol = () => showSolutions(!!(st.prefs.sol && saved.r));
     function showScore() {
-      solBtn.hidden = !saved.r;
       const sc = $('.ex-score', sec);
       if (saved.r) { sc.textContent = `${saved.r[0]}/${saved.r[1]}`; sc.classList.toggle('perfect', saved.r[0] >= saved.r[1]); }
       else { sc.textContent = ''; }
@@ -239,13 +239,12 @@
     $('.ex-check', sec).onclick = () => check(false);
     $('.ex-reset', sec).onclick = () => {
       if (!confirm('¿Borrar tus respuestas? · Clear your answers for this exercise?')) return;
-      saved.v = {}; delete saved.r; showSolutions(false); save();
+      saved.v = {}; delete saved.r; delete saved.sol; showSolutions(false); save();
       $$('input[data-b]', sec).forEach((x) => { x.value = ''; x.classList.remove('ok', 'bad', 'near'); });
       $$('.opt', sec).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
       items.forEach(clearMark); showScore(); refreshNav();
     };
     if (saved.r) check(true); else showScore();
-    if (saved.r && saved.sol) showSolutions(true);
   }
   $$('section.ex').forEach(setupExercise);
   refreshNav();
