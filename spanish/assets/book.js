@@ -1,0 +1,322 @@
+/* Español A1 — book runtime: themes, reading mode, progress, exercises, search, speech. */
+(function () {
+  'use strict';
+  const KEY = 'esA1';
+  const d = document, html = d.documentElement, body = d.body;
+  const ROOT = body.dataset.root || '';
+  const PAGE = body.dataset.page || 'index.html';
+  const BOOK = window.BOOK || { pages: [], ex: {} };
+  const $ = (s, el) => (el || d).querySelector(s);
+  const $$ = (s, el) => Array.from((el || d).querySelectorAll(s));
+
+  // ---------- storage ----------
+  let st;
+  try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { st = {}; }
+  st.prefs = st.prefs || {}; st.ex = st.ex || {}; st.seen = st.seen || {};
+  let saveT;
+  const save = (now) => {
+    clearTimeout(saveT);
+    const w = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* quota/private mode */ } };
+    now ? w() : (saveT = setTimeout(w, 250));
+  };
+  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2600); };
+
+  // ---------- prefs: theme, font, focus ----------
+  const segOn = () => {
+    $$('#theme-seg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === html.dataset.theme));
+    $('#focus-toggle').textContent = html.classList.contains('focus') ? 'Desactivar' : 'Activar';
+    $('#focus-toggle').classList.toggle('on', html.classList.contains('focus'));
+    $('#accent-toggle').textContent = st.prefs.strict ? 'Estricto' : 'Flexible';
+    $('#accent-toggle').classList.toggle('on', !!st.prefs.strict);
+  };
+  $$('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
+    html.dataset.theme = st.prefs.theme = b.dataset.theme; save(); segOn();
+  }));
+  const BASE_FS = innerWidth <= 600 ? 17 : 18;
+  const setFs = (n) => { n = Math.max(14, Math.min(26, n)); st.prefs.font = n; html.style.setProperty('--fs', n + 'px'); save(); };
+  const curFs = () => st.prefs.font || BASE_FS;
+  $('#fs-minus').onclick = () => setFs(curFs() - 1);
+  $('#fs-plus').onclick = () => setFs(curFs() + 1);
+  $('#fs-reset').onclick = () => { delete st.prefs.font; html.style.removeProperty('--fs'); save(); };
+  const setFocus = (on) => { html.classList.toggle('focus', on); st.prefs.focus = on; save(); segOn(); };
+  $('#focus-toggle').onclick = () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; };
+  $('#focus-exit').onclick = () => setFocus(false);
+  $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Acentos estrictos: una tilde que falta cuenta como error.' : 'Acentos flexibles: se acepta, pero te avisamos.'); };
+  $('#btn-settings').onclick = (e) => { e.stopPropagation(); const s = $('#settings'); s.hidden = !s.hidden; segOn(); };
+  d.addEventListener('click', (e) => { const s = $('#settings'); if (!s.hidden && !s.contains(e.target) && e.target.id !== 'btn-settings') s.hidden = true; });
+  segOn();
+
+  // focus mode: reveal top bar when scrolling up
+  let lastY = scrollY;
+  addEventListener('scroll', () => {
+    if (html.classList.contains('focus')) html.classList.toggle('showbar', scrollY < lastY - 4 || scrollY < 60);
+    lastY = scrollY;
+  }, { passive: true });
+
+  // ---------- sidebar ----------
+  const mobile = () => innerWidth < 1100;
+  const setSidebar = (open) => { html.classList.toggle('nosidebar', !open); if (!mobile()) { st.prefs.sidebar = open; save(); } };
+  $('#btn-menu').onclick = () => { if (html.classList.contains('focus')) setFocus(false); setSidebar(html.classList.contains('nosidebar')); };
+  $('#scrim').onclick = () => setSidebar(false);
+  $$('#sidebar a').forEach((a) => a.addEventListener('click', () => { if (mobile()) html.classList.add('nosidebar'); }));
+  const act = $('#sidebar .active');
+  if (act) act.scrollIntoView({ block: 'center' });
+
+  // ---------- reading position ----------
+  const prevLast = st.last;
+  st.seen[PAGE] = 1;
+  const title = (BOOK.pages.find((p) => p.u === PAGE) || {}).t || d.title;
+  const docH = () => Math.max(1, d.documentElement.scrollHeight - innerHeight);
+  let posT;
+  const onScroll = () => {
+    const r = Math.min(1, scrollY / docH());
+    $('#readbar span').style.width = (r * 100).toFixed(1) + '%';
+    clearTimeout(posT);
+    posT = setTimeout(() => { st.last = { u: PAGE, t: title, y: r, ts: Date.now() }; save(); }, 400);
+  };
+  addEventListener('scroll', onScroll, { passive: true });
+  if (/[?&]resume\b/.test(location.search) && st.last && st.last.u === PAGE) {
+    addEventListener('load', () => scrollTo(0, st.last.y * docH()));
+  } else if (!location.hash) { st.last = { u: PAGE, t: title, y: 0, ts: Date.now() }; save(); }
+
+  const resumeEl = $('#resume');
+  if (resumeEl) {
+    const L = prevLast && prevLast.u !== PAGE ? prevLast : null;
+    resumeEl.innerHTML = L
+      ? `<div class="resume">📖 <span>Continúa donde lo dejaste:</span> <a href="${ROOT}${L.u}?resume">${L.t}</a> <small>(${Math.round(L.y * 100)}%)</small></div>`
+      : `<div class="resume">👋 <span>¡Bienvenido! Empieza por el</span> <a href="${ROOT}ch01/index.html">Capítulo 1</a></div>`;
+  }
+
+  // ---------- progress ----------
+  function stats(filter) {
+    let c = 0, n = 0, done = 0, total = 0;
+    for (const [id, m] of Object.entries(BOOK.ex)) {
+      if (filter && !filter(m)) continue;
+      total++; n += m.n;
+      const s = st.ex[id];
+      if (s && s.r) { c += Math.min(s.r[0], m.n); if (s.r[0] >= m.n) done++; }
+    }
+    return { c, n, done, total, pct: n ? Math.round((c / n) * 100) : 0 };
+  }
+  function pageDone(u) {
+    const ids = Object.entries(BOOK.ex).filter(([, m]) => m.p === u);
+    if (!ids.length) return st.seen[u] ? 'visited' : '';
+    return ids.every(([id, m]) => st.ex[id] && st.ex[id].r && st.ex[id].r[0] >= m.n) ? 'done' : st.seen[u] ? 'visited' : '';
+  }
+  function refreshNav() {
+    $$('#sidebar a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
+    const s = stats();
+    $('#side-bar').style.width = s.pct + '%';
+    $('#side-pct').textContent = s.pct + '%';
+    const pd = $('.page-done');
+    if (pd) pd.hidden = pageDone(PAGE) !== 'done' || !$('.ex');
+  }
+
+  // ---------- answer checking ----------
+  const decode = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))));
+  const norm = (s) => s.normalize('NFC').toLowerCase().replace(/[’`´]/g, "'").replace(/[¿?¡!.,;:"«»()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function judge(val, alts) {
+    const v = norm(val || '');
+    if (!v) return 'empty';
+    const A = alts.map(norm);
+    if (A.includes(v)) return 'ok';
+    if (A.map(fold).includes(fold(v))) return 'near';
+    return 'bad';
+  }
+
+  function setupExercise(sec) {
+    const id = sec.dataset.ex;
+    const type = sec.dataset.type;
+    const items = $$('.ex-item', sec);
+    const saved = (st.ex[id] = st.ex[id] || {});
+    saved.v = saved.v || {};
+    items.forEach((li, i) => {
+      li._a = decode(li.dataset.a);
+      const v = saved.v[i];
+      if (type === 'choice') {
+        $$('.opt', li).forEach((b) => b.addEventListener('click', () => {
+          $$('.opt', li).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
+          b.classList.add('sel'); saved.v[i] = b.dataset.k; clearMark(li); save();
+        }));
+        if (v != null) { const b = $(`.opt[data-k="${v}"]`, li); if (b) b.classList.add('sel'); }
+      } else {
+        $$('input[data-b]', li).forEach((inp) => {
+          const b = +inp.dataset.b;
+          if (v && v[b] != null) inp.value = v[b];
+          inp.addEventListener('input', () => { saved.v[i] = saved.v[i] || []; saved.v[i][b] = inp.value; inp.classList.remove('ok', 'bad', 'near'); clearMark(li); save(); });
+        });
+      }
+    });
+    // Enter moves to the next field; on the last one, checks
+    const inputs = $$('input[data-b]', sec);
+    inputs.forEach((inp, k) => inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (k < inputs.length - 1) inputs[k + 1].focus(); else { check(); inp.blur(); }
+    }));
+    function clearMark(li) { const m = $('.mark', li); m.className = 'mark'; m.innerHTML = ''; }
+    function check(silent) {
+      let ok = 0, near = 0, answered = 0;
+      items.forEach((li, i) => {
+        let res;
+        if (type === 'choice') {
+          const sel = $('.opt.sel', li);
+          res = !sel ? 'empty' : li._a[0].includes(sel.dataset.k) ? 'ok' : 'bad';
+          if (sel) sel.classList.add(res);
+        } else {
+          const rs = $$('input[data-b]', li).map((inp) => {
+            const r = judge(inp.value, li._a[+inp.dataset.b]);
+            inp.classList.remove('ok', 'bad', 'near');
+            if (r !== 'empty') inp.classList.add(r);
+            return r;
+          });
+          res = rs.includes('empty') && rs.every((r) => r === 'empty') ? 'empty'
+            : rs.includes('bad') || rs.includes('empty') ? 'bad' : rs.includes('near') ? 'near' : 'ok';
+        }
+        const m = $('.mark', li);
+        m.className = 'mark ' + (res === 'empty' ? '' : res);
+        m.innerHTML = res === 'ok' ? '✓' : res === 'near' ? '≈ <small>¡Ojo con las tildes!</small>' : res === 'bad' ? '✗' : '';
+        if (res !== 'empty') answered++;
+        if (res === 'ok') ok++;
+        if (res === 'near') near++;
+      });
+      const credit = ok + (st.prefs.strict ? 0 : near);
+      saved.r = [credit, items.length];
+      saved.at = Date.now();
+      save();
+      showScore();
+      refreshNav();
+      if (!silent) {
+        if (credit === items.length) toast(near && !st.prefs.strict ? '¡Muy bien! Todo correcto (revisa las tildes).' : '¡Perfecto! 🎉 Todo correcto.');
+        else if (answered < items.length) toast(`${credit}/${items.length} correctas · faltan ${items.length - answered} por responder`);
+        else toast(`${credit}/${items.length} correctas. Corrige las marcadas con ✗ y vuelve a comprobar.`);
+      }
+    }
+    function showScore() {
+      const sc = $('.ex-score', sec);
+      if (saved.r) { sc.textContent = `${saved.r[0]}/${saved.r[1]}`; sc.classList.toggle('perfect', saved.r[0] >= saved.r[1]); }
+      else { sc.textContent = ''; }
+    }
+    $('.ex-check', sec).onclick = () => check(false);
+    $('.ex-reset', sec).onclick = () => {
+      if (!confirm('¿Borrar tus respuestas de este ejercicio?')) return;
+      saved.v = {}; delete saved.r; save();
+      $$('input[data-b]', sec).forEach((x) => { x.value = ''; x.classList.remove('ok', 'bad', 'near'); });
+      $$('.opt', sec).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
+      items.forEach(clearMark); showScore(); refreshNav();
+    };
+    if (saved.r) check(true); else showScore();
+  }
+  $$('section.ex').forEach(setupExercise);
+  refreshNav();
+
+  // ---------- progress page ----------
+  const pr = $('#progress-root');
+  if (pr) {
+    const chapters = [...new Set(BOOK.pages.map((p) => p.c).filter(Boolean))];
+    const all = stats();
+    const seenN = BOOK.pages.filter((p) => st.seen[p.u]).length;
+    let h = `<p><span class="prog-big">${all.pct}%</span> de todos los ejercicios correctos · ${all.done}/${all.total} ejercicios perfectos · ${seenN}/${BOOK.pages.length} páginas leídas</p>`;
+    h += '<div class="table-wrap"><table class="prog-table"><thead><tr><th>Capítulo</th><th>Ejercicios</th><th>Aciertos</th><th>Progreso</th></tr></thead><tbody>';
+    for (const c of chapters) {
+      const s = stats((m) => m.c === c);
+      const first = BOOK.pages.find((p) => p.c === c);
+      h += `<tr><td><a href="${ROOT}${first.u}">${first.t}</a></td><td>${s.done}/${s.total}</td><td>${s.c}/${s.n}</td><td><div class="pbar"><span style="width:${s.pct}%"></span></div></td></tr>`;
+    }
+    h += '</tbody></table></div>';
+    // per-page detail
+    h += '<h2 id="detalle">Detalle por página</h2><div class="table-wrap"><table><thead><tr><th>Página</th><th>Estado</th><th>Ejercicios</th></tr></thead><tbody>';
+    for (const p of BOOK.pages) {
+      const exs = Object.entries(BOOK.ex).filter(([, m]) => m.p === p.u);
+      if (!exs.length && !p.c) continue;
+      const pd = pageDone(p.u);
+      const cells = exs.map(([id, m]) => { const s = st.ex[id]; const r = s && s.r ? s.r[0] : null; return `<a href="${ROOT}${p.u}#ex-${id.replace(/[^a-zA-Z0-9]+/g, '-')}" title="${id}">${r == null ? '·' : r >= m.n ? '✓' : r + '/' + m.n}</a>`; }).join(' ');
+      h += `<tr><td><a href="${ROOT}${p.u}">${p.t}</a></td><td>${pd === 'done' ? '✅ Completa' : pd === 'visited' ? '👀 Leída' : '—'}</td><td>${cells || '—'}</td></tr>`;
+    }
+    h += '</tbody></table></div>';
+    h += `<h2 id="copia">Copia de seguridad</h2><p>Tu progreso se guarda en este navegador (localStorage). Para pasarlo a otro dispositivo, exporta y luego importa el archivo.</p>
+      <p><button class="btn" id="exp">Exportar progreso</button> <label class="btn ghost" style="display:inline-block">Importar… <input type="file" id="imp" accept=".json,application/json" hidden></label> <button class="btn ghost" id="rst">Borrar todo</button></p>`;
+    pr.innerHTML = h;
+    $('#exp').onclick = () => {
+      const a = d.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' }));
+      a.download = 'espanol-a1-progreso.json'; a.click();
+    };
+    $('#imp').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      f.text().then((t) => { const o = JSON.parse(t); if (!o.ex) throw new Error('formato'); st = o; save(true); location.reload(); }).catch(() => toast('Archivo no válido'));
+    };
+    $('#rst').onclick = () => { if (confirm('¿Borrar TODO tu progreso y respuestas? No se puede deshacer.')) { const p = st.prefs; st = { prefs: p, ex: {}, seen: {} }; save(true); location.reload(); } };
+  }
+
+  // ---------- speech ----------
+  let voice = null;
+  const pickVoice = () => {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices();
+    voice = vs.find((v) => /^es[-_]ES/i.test(v.lang) && /google|natural|online/i.test(v.name)) || vs.find((v) => /^es[-_]ES/i.test(v.lang)) || vs.find((v) => /^es/i.test(v.lang)) || null;
+  };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function speak(text, el) {
+    if (!('speechSynthesis' in window)) { toast('Tu navegador no tiene síntesis de voz.'); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voice ? voice.lang : 'es-ES'; if (voice) u.voice = voice;
+    u.rate = el && el._slow ? 0.6 : 0.85;
+    if (el) { el._slow = !el._slow; el.classList.add('speaking'); u.onend = u.onerror = () => el.classList.remove('speaking'); }
+    speechSynthesis.speak(u);
+    if (!voice && !speak._warned) { speak._warned = true; toast('No hay voz en español instalada; puede sonar con acento inglés.'); }
+  }
+  d.addEventListener('click', (e) => {
+    const el = e.target.closest('.say, .say-btn');
+    if (el) { e.preventDefault(); speak(el.dataset.say, el); }
+  });
+  d.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('say')) { e.preventDefault(); speak(e.target.dataset.say, e.target); } });
+  $('#voice-test').onclick = () => speak('Hola, ¿qué tal? Bienvenido a tu libro de español.');
+
+  // ---------- search ----------
+  const sb = $('#searchbox'), si = $('#search-input'), sr = $('#search-results');
+  let loaded = false;
+  function openSearch() {
+    sb.hidden = false; si.focus();
+    if (!loaded) { loaded = true; const s = d.createElement('script'); s.src = ROOT + 'assets/search.js'; s.onload = runSearch; d.head.appendChild(s); }
+  }
+  function runSearch() {
+    const q = fold(si.value.toLowerCase().trim());
+    if (!q || !window.SEARCH) { sr.innerHTML = ''; return; }
+    const terms = q.split(/\s+/);
+    const res = [];
+    for (const doc of window.SEARCH) {
+      const hay = fold((doc.t + ' ' + doc.x).toLowerCase());
+      if (!terms.every((t) => hay.includes(t))) continue;
+      const score = terms.reduce((s, t) => s + (fold(doc.t.toLowerCase()).includes(t) ? 10 : 0) + hay.split(t).length, 0);
+      const fx = fold(doc.x.toLowerCase()); const at = Math.max(0, fx.indexOf(terms[0]) - 50);
+      let snip = doc.x.slice(at, at + 160);
+      const re = new RegExp('(' + terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+      snip = snip.replace(/[<&]/g, '');
+      const fs = fold(snip);
+      // highlight using folded positions (same length after NFD-fold of NFC text is not guaranteed; fall back to plain)
+      let hl = snip; if (fs.length === snip.length) { let out = '', last = 0; fs.replace(re, (m, g, off) => { out += snip.slice(last, off) + '<mark>' + snip.slice(off, off + m.length) + '</mark>'; last = off + m.length; return m; }); hl = out + snip.slice(last); }
+      res.push({ doc, score, hl: (at ? '…' : '') + hl + '…' });
+    }
+    res.sort((a, b) => b.score - a.score);
+    sr.innerHTML = res.slice(0, 40).map((r) => `<li><a href="${ROOT}${r.doc.u}"><b>${r.doc.t}</b>${r.hl}</a></li>`).join('') || '<li style="padding:8px;color:var(--fg2)">Sin resultados</li>';
+  }
+  si.addEventListener('input', runSearch);
+  $('#btn-search').onclick = () => (sb.hidden ? openSearch() : (sb.hidden = true));
+  sr.addEventListener('click', () => { sb.hidden = true; });
+  d.addEventListener('keydown', (e) => {
+    const typing = /INPUT|TEXTAREA/.test(e.target.tagName);
+    if (e.key === 'Escape') { sb.hidden = true; $('#settings').hidden = true; if (mobile()) html.classList.add('nosidebar'); }
+    if (typing) return;
+    if (e.key === '/') { e.preventDefault(); openSearch(); }
+    else if (e.key === 't') setSidebar(html.classList.contains('nosidebar'));
+    else if (e.key === 'ArrowLeft' && !e.altKey) { const a = $('.pager .prev'); if (a) location.href = a.href; }
+    else if (e.key === 'ArrowRight' && !e.altKey) { const a = $('.pager .next'); if (a) location.href = a.href; }
+  });
+
+  // persist "seen" immediately
+  save();
+  addEventListener('pagehide', () => save(true));
+})();
