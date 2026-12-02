@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#b3412f">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
 <script>(function(){try{var p=JSON.parse(localStorage.getItem('esA1')||'{}').prefs||{};var d=document.documentElement;d.dataset.theme=p.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');if(p.font)d.style.setProperty('--fs',p.font+'px');if(p.focus)d.classList.add('focus');if(p.gender===false)d.classList.add('nogender');if(p.sidebar===false||innerWidth<1100)d.classList.add('nosidebar');}catch(e){}})();</script>
-<link rel="stylesheet" href="assets/book.css?v=49b536ec">
+<link rel="stylesheet" href="assets/book.css?v=a334019b">
 </head>
 <body data-root="" data-page="preferences.html">
 <a class="skip" href="#content">Saltar al contenido · Skip to content</a>
@@ -34,11 +34,13 @@
 </header>
 <div id="searchbox" hidden><input id="search-input" type="search" placeholder="Buscar · Search… (e.g. tener, colours, numbers)" autocomplete="off"><ol id="search-results"></ol></div>
 <main id="content">
-<details class="onpage"><summary>En esta página · On this page</summary><ol><li><a href="#lectura-reading">Lectura · Reading</a></li><li><a href="#ejercicios-drills">Ejercicios · Drills</a></li><li><a href="#vocabulario-vocabulary">Vocabulario · Vocabulary</a></li><li><a href="#tus-datos-your-data">Tus datos · Your data</a></li></ol></details>
+<details class="onpage"><summary>En esta página · On this page</summary><ol><li><a href="#cuenta-account">Cuenta · Account</a></li><li><a href="#lectura-reading">Lectura · Reading</a></li><li><a href="#ejercicios-drills">Ejercicios · Drills</a></li><li><a href="#vocabulario-vocabulary">Vocabulario · Vocabulary</a></li><li><a href="#tus-datos-your-data">Tus datos · Your data</a></li></ol></details>
 <article>
 <h1 id="preferencias"><a class="anchor" href="#preferencias" aria-hidden="true">#</a>Preferencias</h1>
 <p class="subtitle">Preferences: theme, text size, answers, colours</p>
 <p>All your settings are in one place here. They are saved in this browser and apply to every page. The <strong>Aa</strong> button at the top of each page keeps the three you'll change most often: theme, text size and reading mode.</p>
+<h2 id="cuenta-account"><a class="anchor" href="#cuenta-account" aria-hidden="true">#</a>Cuenta · Account</h2>
+<div id="cloud-root"><p>Cargando… · Loading…</p></div>
 <h2 id="lectura-reading"><a class="anchor" href="#lectura-reading" aria-hidden="true">#</a>Lectura · Reading</h2>
 <div class="pref-list">
 <div class="pref"><div class="pref-txt"><b>Tema</b> · Theme<small>Light, sepia (warm paper), dark, or pure black for OLED screens at night.</small></div><div class="seg js-theme"><button data-theme="light">Claro<small>Light</small></button><button data-theme="sepia">Sepia<small>Sepia</small></button><button data-theme="dark">Oscuro<small>Dark</small></button><button data-theme="black">Negro<small>Black</small></button></div></div>
@@ -56,7 +58,7 @@
 <div class="pref"><div class="pref-txt"><b>Voz</b> · Voice<small>Spanish words are read by your device's own voice. If the accent sounds wrong, install a "Spanish (Spain)" voice in your phone or computer settings.</small></div><div class="seg"><button class="js-voice">🔊 Probar<small>Test</small></button></div></div>
 </div>
 <h2 id="tus-datos-your-data"><a class="anchor" href="#tus-datos-your-data" aria-hidden="true">#</a>Tus datos · Your data</h2>
-<p>Your progress (answers, scores, pages read, the gender trainer) is kept only in this browser. To back it up or move it to another device, use <strong>Exportar · Export</strong> and <strong>Importar · Import</strong> on <a href="progress.html">Mi progreso</a>.</p>
+<p>Without signing in, your progress (answers, scores, pages read, the gender trainer) is kept only in this browser. When you sign in, it is also saved in your private cloud copy, which only your Google account can read; it is merged with each device you use. You can always make a file backup with <strong>Exportar · Export</strong> and <strong>Importar · Import</strong> on <a href="progress.html">Mi progreso</a>.</p>
 
 </article>
 <div class="page-done" hidden><span>✓</span> Página completada · Page complete</div>
@@ -65,7 +67,8 @@
 </div>
 <button id="focus-exit" aria-label="Salir del modo lectura · Exit reading mode">✕</button>
 <div id="toast" role="status"></div>
-<script src="assets/manifest.js?v=mx67sa69"></script>
-<script src="assets/book.js?v=49b536ec"></script>
+<script src="assets/manifest.js?v=mx693dg1"></script>
+<script src="assets/book.js?v=a334019b"></script>
+<script src="assets/cloud.js?v=a334019b"></script>
 </body>
 </html>

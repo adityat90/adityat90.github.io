@@ -13,10 +13,15 @@
   let st;
   try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { st = {}; }
   st.prefs = st.prefs || {}; st.ex = st.ex || {}; st.seen = st.seen || {};
-  let saveT;
+  let saveT, lastPrefs = JSON.stringify(st.prefs), onSave = null;
   const save = (now) => {
     clearTimeout(saveT);
-    const w = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* quota/private mode */ } };
+    const w = () => {
+      const pj = JSON.stringify(st.prefs);
+      if (pj !== lastPrefs) { lastPrefs = pj; st.prefsAt = Date.now(); }
+      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* quota/private mode */ }
+      if (onSave) onSave();
+    };
     now ? w() : (saveT = setTimeout(w, 250));
   };
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), Math.max(5000, msg.length * 70)); };
@@ -68,7 +73,7 @@
 
   // ---------- reading position ----------
   const prevLast = st.last;
-  st.seen[PAGE] = 1;
+  st.seen[PAGE] = Date.now();
   const title = (BOOK.pages.find((p) => p.u === PAGE) || {}).t || d.title;
   const docH = () => Math.max(1, d.documentElement.scrollHeight - innerHeight);
   let posT;
@@ -144,14 +149,14 @@
       if (type === 'choice') {
         $$('.opt', li).forEach((b) => b.addEventListener('click', () => {
           $$('.opt', li).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
-          b.classList.add('sel'); saved.v[i] = b.dataset.k; clearMark(li); save();
+          b.classList.add('sel'); saved.v[i] = b.dataset.k; saved.t = Date.now(); clearMark(li); save();
         }));
         if (v != null) { const b = $(`.opt[data-k="${v}"]`, li); if (b) b.classList.add('sel'); }
       } else {
         $$('input[data-b]', li).forEach((inp) => {
           const b = +inp.dataset.b;
           if (v && v[b] != null) inp.value = v[b];
-          inp.addEventListener('input', () => { saved.v[i] = saved.v[i] || []; saved.v[i][b] = inp.value; inp.classList.remove('ok', 'bad', 'near'); clearMark(li); save(); });
+          inp.addEventListener('input', () => { saved.v[i] = saved.v[i] || []; saved.v[i][b] = inp.value; saved.t = Date.now(); inp.classList.remove('ok', 'bad', 'near'); clearMark(li); save(); });
         });
       }
     });
@@ -190,7 +195,7 @@
       });
       const credit = ok + (st.prefs.strict ? 0 : near);
       saved.r = [credit, items.length];
-      saved.at = Date.now();
+      saved.at = saved.t = Date.now();
       save();
       showScore();
       sec._sol();
@@ -235,7 +240,7 @@
     $('.ex-check', sec).onclick = () => check(false);
     $('.ex-reset', sec).onclick = () => {
       if (!confirm('¿Borrar tus respuestas? · Clear your answers for this exercise?')) return;
-      saved.v = {}; delete saved.r; delete saved.sol; showSolutions(false); save();
+      saved.v = {}; delete saved.r; delete saved.sol; saved.t = Date.now(); showSolutions(false); save();
       $$('input[data-b]', sec).forEach((x) => { x.value = ''; x.classList.remove('ok', 'bad', 'near'); });
       $$('.opt', sec).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
       items.forEach(clearMark); showScore(); refreshNav();
@@ -279,9 +284,9 @@
     };
     $('#imp').onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
-      f.text().then((t) => { const o = JSON.parse(t); if (!o.ex) throw new Error('formato'); st = o; save(true); location.reload(); }).catch(() => toast('Archivo no válido · Invalid file'));
+      f.text().then((t) => { const o = JSON.parse(t); if (!o.ex) throw new Error('formato'); o.cloud = st.cloud; st = o; save(true); location.reload(); }).catch(() => toast('Archivo no válido · Invalid file'));
     };
-    $('#rst').onclick = () => { if (confirm('¿Borrar TODO? · Delete ALL your progress and answers? This cannot be undone.')) { const p = st.prefs; st = { prefs: p, ex: {}, seen: {} }; save(true); location.reload(); } };
+    $('#rst').onclick = () => { if (confirm('¿Borrar TODO? · Delete ALL your progress and answers? This cannot be undone.')) { const p = st.prefs; st = { prefs: p, prefsAt: st.prefsAt, ex: {}, seen: {}, resetAt: Date.now(), cloud: st.cloud }; save(true); location.reload(); } };
   }
 
   // ---------- speech ----------
@@ -381,7 +386,7 @@
   });
 
   // shared with the gender trainer (assets/trainer.js)
-  window.ESA1 = { state: () => st, save, toast, speak, fold };
+  window.ESA1 = { state: () => st, replace: (o) => { st = o; lastPrefs = JSON.stringify(st.prefs); save(true); }, onSave: (fn) => { onSave = fn; }, save, toast, speak, fold, ROOT, PAGE };
 
   // persist "seen" immediately
   save();

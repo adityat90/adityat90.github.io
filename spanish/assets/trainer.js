@@ -49,7 +49,7 @@
     const s = st(); s.nouns[mode] = s.nouns[mode] || {};
     const cur = s.nouns[mode][id(n)] || [0, 0, 0];
     const b = ok ? Math.min(5, (cur[0] || 0) + 1) : 1;
-    s.nouns[mode][id(n)] = [b, Date.now() + (ok ? (cur[0] === 5 ? 21 * DAY : WAIT[b]) : 0), cur[2] + (ok ? 0 : 1)];
+    s.nouns[mode][id(n)] = [b, Date.now() + (ok ? (cur[0] === 5 ? 21 * DAY : WAIT[b]) : 0), cur[2] + (ok ? 0 : 1), Date.now()];
     API.save();
   }
   const pref = () => { const s = st(); s.nouns.prefs = s.nouns.prefs || { mode: 'g', ch: '', sec: '', exc: false, mist: false }; return s.nouns.prefs; };
