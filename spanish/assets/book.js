@@ -28,6 +28,9 @@
     $('#focus-toggle').classList.toggle('on', html.classList.contains('focus'));
     $('#accent-toggle').innerHTML = st.prefs.strict ? 'Estricto<small>Strict</small>' : 'Flexible<small>Lenient</small>';
     $('#accent-toggle').classList.toggle('on', !!st.prefs.strict);
+    const gOn = st.prefs.gender !== false;
+    $('#gender-toggle').innerHTML = gOn ? 'Activados<small>On</small>' : 'Desactivados<small>Off</small>';
+    $('#gender-toggle').classList.toggle('on', gOn);
   };
   $$('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
     html.dataset.theme = st.prefs.theme = b.dataset.theme; save(); segOn();
@@ -41,6 +44,7 @@
   const setFocus = (on) => { html.classList.toggle('focus', on); st.prefs.focus = on; save(); segOn(); };
   $('#focus-toggle').onclick = () => { setFocus(!html.classList.contains('focus')); $('#settings').hidden = true; };
   $('#focus-exit').onclick = () => setFocus(false);
+  $('#gender-toggle').onclick = () => { st.prefs.gender = st.prefs.gender === false; html.classList.toggle('nogender', st.prefs.gender === false); save(); segOn(); toast(st.prefs.gender === false ? 'Colores de género desactivados · Gender colours off' : 'Azul = masculino (el) · Blue = masculine — Naranja = femenino (la) · Orange = feminine'); };
   $('#accent-toggle').onclick = () => { st.prefs.strict = !st.prefs.strict; save(); segOn(); toast(st.prefs.strict ? 'Estricto · Strict: a missing accent counts as wrong.' : 'Flexible · Lenient: a missing accent is accepted, with a warning.'); };
   $('#btn-settings').onclick = (e) => { e.stopPropagation(); const s = $('#settings'); s.hidden = !s.hidden; segOn(); };
   d.addEventListener('click', (e) => { const s = $('#settings'); if (!s.hidden && !s.contains(e.target) && e.target.id !== 'btn-settings') s.hidden = true; });
@@ -283,7 +287,9 @@
   function showTip(el, sticky) {
     if (!el.dataset.en) return;
     clearTimeout(tipT);
-    tip.innerHTML = '<span class="tip-en">' + el.dataset.en.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;')) + '</span>';
+    const G = { m: 'masculino · masculine', f: 'femenino · feminine', mf: 'masc. y fem. · both' };
+    const g = el.dataset.g && !el.closest('.ex') ? '<span class="tip-g g-' + el.dataset.g + '">' + G[el.dataset.g] + '</span>' : '';
+    tip.innerHTML = '<span class="tip-en">' + el.dataset.en.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;')) + '</span>' + g;
     tip.hidden = false;
     const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
     let x = r.left + r.width / 2 - tw / 2;
@@ -346,6 +352,9 @@
     else if (e.key === 'ArrowLeft' && !e.altKey) { const a = $('.pager .prev'); if (a) location.href = a.href; }
     else if (e.key === 'ArrowRight' && !e.altKey) { const a = $('.pager .next'); if (a) location.href = a.href; }
   });
+
+  // shared with the gender trainer (assets/trainer.js)
+  window.ESA1 = { state: () => st, save, toast, speak, fold };
 
   // persist "seen" immediately
   save();
