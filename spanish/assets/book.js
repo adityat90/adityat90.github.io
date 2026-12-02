@@ -109,11 +109,16 @@
   }
   function pageDone(u) {
     const ids = Object.entries(BOOK.ex).filter(([, m]) => m.p === u);
+    const pg = BOOK.pages.find((p) => p.u === u);
+    if (!ids.length && pg && pg.k) { // section intro: done when all its lessons are
+      const ks = pg.k.map(pageDone);
+      return ks.every((s) => s === 'done') ? 'done' : (st.seen[u] || ks.some(Boolean)) ? 'visited' : '';
+    }
     if (!ids.length) return st.seen[u] ? 'visited' : '';
     return ids.every(([id, m]) => st.ex[id] && st.ex[id].h === m.h && st.ex[id].r && st.ex[id].r[0] >= m.n) ? 'done' : st.seen[u] ? 'visited' : '';
   }
   function refreshNav() {
-    $$('#sidebar a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
+    $$('#sidebar a[data-page], .lessons a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
     const s = stats();
     $('#side-bar').style.width = s.pct + '%';
     $('#side-pct').textContent = s.pct + '%';

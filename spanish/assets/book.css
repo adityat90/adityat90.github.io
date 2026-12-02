@@ -352,3 +352,17 @@ html:not(.nogender) .tr-choice .c-f { border-color: var(--gf); color: var(--gf);
 .pref-txt small { display: block; font-size: 13px; color: var(--fg2); margin-top: 2px; line-height: 1.4; }
 .pref .seg { flex-shrink: 0; }
 @media (max-width: 600px) { .pref { flex-direction: column; align-items: stretch; } .pref .seg { align-self: flex-start; flex-wrap: wrap; } }
+
+/* ---------- lesson lists (section intro pages) ---------- */
+.lessons { list-style: none; padding: 0; margin: .6em 0 1.4em; font-family: var(--sans); counter-reset: none; }
+.lessons li { margin: 0 0 8px; }
+.lessons a { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); color: var(--fg); text-decoration: none; }
+.lessons a:hover { border-color: var(--accent); }
+.lessons .ln { flex: 0 0 2em; height: 2em; border-radius: 50%; display: grid; place-items: center; background: var(--bg3); font-weight: 700; font-size: 14px; }
+.lessons .lt { display: flex; flex-direction: column; font-weight: 600; font-size: 16px; }
+.lessons .lt small { font-weight: 400; font-size: 13px; color: var(--fg2); margin-top: 2px; }
+.lessons a.done .ln { background: var(--ok); color: #fff; }
+.lessons a.done .ln::after { content: ""; }
+.lessons a.done::after { content: "✓"; margin-left: auto; color: var(--ok); font-weight: 700; }
+.lessons a.visited:not(.done)::after { content: "•"; margin-left: auto; color: var(--fg2); }
+.crumb { font: 13px var(--sans); color: var(--fg2); margin: 0 0 -.4em; } .crumb a { color: var(--fg2); }
