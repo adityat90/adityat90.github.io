@@ -222,7 +222,7 @@ tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--bg2) 45%, tra
 .prog-big { font: 700 2.4em var(--sans); color: var(--accent); }
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 30px); opacity: 0; pointer-events: none; transition: all .25s; background: var(--fg); color: var(--bg); font: 14px var(--sans); padding: 10px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
 
 /* ---------- reading (focus) mode ---------- */
 #focus-exit { display: none; }

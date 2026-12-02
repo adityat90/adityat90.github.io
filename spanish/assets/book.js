@@ -19,7 +19,8 @@
     const w = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* quota/private mode */ } };
     now ? w() : (saveT = setTimeout(w, 250));
   };
-  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2600); };
+  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), Math.max(5000, msg.length * 70)); };
+  $('#toast').addEventListener('click', (e) => e.currentTarget.classList.remove('show'));
 
   // ---------- prefs: theme, font, focus ----------
   const segOn = () => {
