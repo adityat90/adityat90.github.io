@@ -201,7 +201,37 @@
         else toast(`${credit}/${items.length} correctas · correct. Fix the ones marked ✗ and check again.`);
       }
     }
+    // inline solutions: shown next to the reader's answers, which are left exactly as typed
+    const solBtn = $('.ex-sol', sec);
+    const escH = (x) => String(x).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
+    function showSolutions(on) {
+      saved.sol = on; save();
+      $$('.sol, .sol-why', sec).forEach((x) => x.remove());
+      $$('.opt.sol-opt', sec).forEach((x) => x.classList.remove('sol-opt'));
+      sec.classList.toggle('sol-on', on);
+      solBtn.innerHTML = on ? 'Ocultar soluciones <small>· Hide solutions</small>' : 'Ver soluciones <small>· Show solutions</small>';
+      if (!on) return;
+      items.forEach((li) => {
+        if (type === 'choice') {
+          li._a[0].forEach((k) => { const o = $('.opt[data-k="' + k + '"]', li); if (o) o.classList.add('sol-opt'); });
+        } else {
+          $$('input[data-b]', li).forEach((inp) => {
+            const alts = li._a[+inp.dataset.b] || [];
+            const s = d.createElement('span'); s.className = 'sol';
+            s.innerHTML = '→ ' + escH(alts[0] || '') + (alts.length > 1 ? ' <small>(o · or ' + alts.slice(1, 3).map(escH).join(' / ') + ')</small>' : '');
+            inp.insertAdjacentElement('afterend', s);
+          });
+        }
+        if (li.dataset.w) {
+          const w = d.createElement('span'); w.className = 'sol-why';
+          w.textContent = decode(li.dataset.w);
+          $('.mark', li).insertAdjacentElement('afterend', w);
+        }
+      });
+    }
+    solBtn.onclick = () => showSolutions(!saved.sol);
     function showScore() {
+      solBtn.hidden = !saved.r;
       const sc = $('.ex-score', sec);
       if (saved.r) { sc.textContent = `${saved.r[0]}/${saved.r[1]}`; sc.classList.toggle('perfect', saved.r[0] >= saved.r[1]); }
       else { sc.textContent = ''; }
@@ -209,12 +239,13 @@
     $('.ex-check', sec).onclick = () => check(false);
     $('.ex-reset', sec).onclick = () => {
       if (!confirm('¿Borrar tus respuestas? · Clear your answers for this exercise?')) return;
-      saved.v = {}; delete saved.r; save();
+      saved.v = {}; delete saved.r; showSolutions(false); save();
       $$('input[data-b]', sec).forEach((x) => { x.value = ''; x.classList.remove('ok', 'bad', 'near'); });
       $$('.opt', sec).forEach((o) => o.classList.remove('sel', 'ok', 'bad'));
       items.forEach(clearMark); showScore(); refreshNav();
     };
     if (saved.r) check(true); else showScore();
+    if (saved.r && saved.sol) showSolutions(true);
   }
   $$('section.ex').forEach(setupExercise);
   refreshNav();

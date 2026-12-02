@@ -329,3 +329,13 @@ html:not(.nogender) .tr-choice .c-f { border-color: var(--gf); color: var(--gf);
 .tr-next { margin-top: 1em; }
 .tr-mist { list-style: none; padding: 0; } .tr-mist li { padding: 4px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 600px) { .tr-word { font-size: 1.7em; } .tr-stats b { font-size: 18px; } }
+
+/* ---------- inline solutions (after checking) ---------- */
+.ex .sol { display: inline-block; margin: 0 .5em 0 .3em; padding: 0 .4em; border-radius: 5px; background: var(--okbg); color: var(--ok); font: 600 .9em var(--sans); }
+.ex .sol small { font-weight: 400; opacity: .85; }
+.ex-item input.wide + .sol { margin: 4px 0 0; }
+.conj-grid .sol { display: block; margin: 2px 0 0; width: fit-content; }
+.ex .opt.sol-opt { outline: 2px solid var(--ok); outline-offset: 1px; }
+.ex .opt.sol-opt::after { content: " ✓"; color: var(--ok); font-weight: 700; }
+.ex .sol-why { display: block; margin-top: 4px; font: .85em/1.4 var(--sans); color: var(--fg2); }
+.ex .sol-why::before { content: "💡 "; }
