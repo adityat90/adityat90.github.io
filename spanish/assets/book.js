@@ -68,6 +68,20 @@
   $('#btn-menu').onclick = () => { if (html.classList.contains('focus')) setFocus(false); setSidebar(html.classList.contains('nosidebar')); };
   $('#scrim').onclick = () => setSidebar(false);
   $$('#sidebar a').forEach((a) => a.addEventListener('click', () => { if (mobile()) html.classList.add('nosidebar'); }));
+  // expandable menu: ▸ opens/closes a chapter, section or part without leaving the page; choices are remembered
+  st.nav = st.nav || {};
+  const setOpen = (li, open) => { li.classList.toggle('open', open); const t = li.querySelector(':scope > .tw, :scope > .part-t'); if (t) t.setAttribute('aria-expanded', open); };
+  $$('#sidebar li.has-kids').forEach((li) => {
+    const k = li.dataset.k;
+    const onPath = !!li.querySelector('.active') || li.classList.contains('active');
+    if (k in st.nav && !onPath) setOpen(li, st.nav[k]);
+  });
+  $('#sidebar').addEventListener('click', (e) => {
+    const t = e.target.closest('.tw, .part-t'); if (!t) return;
+    e.preventDefault();
+    const li = t.parentElement, open = !li.classList.contains('open');
+    setOpen(li, open); (st.nav = st.nav || {})[li.dataset.k] = open; save();
+  });
   const act = $('#sidebar .active');
   if (act) act.scrollIntoView({ block: 'center' });
 

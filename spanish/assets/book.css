@@ -51,16 +51,11 @@ a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1
 .side-progress .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
 .toc { list-style: none; margin: 0; padding: 0 8px; }
 .toc li { margin: 0; }
-.toc .part { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg2); padding: 18px 10px 6px; }
 .toc a { display: flex; gap: 6px; align-items: baseline; padding: 6px 10px; border-radius: 7px; color: var(--fg); text-decoration: none; }
 .toc a:hover { background: var(--bg3); }
-.toc .d1 a, .toc .soon.d1 { padding-left: 24px; font-size: 14px; }
-.toc .d2 a { padding-left: 38px; font-size: 13.5px; }
 .toc .active > a { background: var(--bg3); color: var(--accent); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
 .toc a.done::after { content: "✓"; margin-left: auto; color: var(--ok); font-weight: 700; }
 .toc a.visited:not(.done)::after { content: "•"; margin-left: auto; color: var(--fg2); }
-.toc .soon { padding: 5px 10px; color: var(--fg2); opacity: .7; font-size: 14px; }
-.toc .soon::after { content: " · pronto · soon"; font-size: 11px; }
 
 #scrim { display: none; }
 #page { margin-left: var(--side-w); transition: margin .25s ease; min-height: 100vh; }
@@ -366,3 +361,24 @@ html:not(.nogender) .tr-choice .c-f { border-color: var(--gf); color: var(--gf);
 .lessons a.done::after { content: "✓"; margin-left: auto; color: var(--ok); font-weight: 700; }
 .lessons a.visited:not(.done)::after { content: "•"; margin-left: auto; color: var(--fg2); }
 .crumb { font: 13px var(--sans); color: var(--fg2); margin: 0 0 -.4em; } .crumb a { color: var(--fg2); }
+
+/* ---------- expandable menu ---------- */
+.toc li.has-kids { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.toc li.has-kids > .kids { grid-column: 1 / -1; display: none; list-style: none; margin: 0; padding: 0; }
+.toc li.has-kids.open > .kids { display: block; }
+.toc .tw { width: 36px; height: 36px; margin: 2px 0 0 2px; border: 0; border-radius: 7px; background: transparent; color: var(--fg2); cursor: pointer; display: grid; place-items: center; }
+.toc .tw:hover { background: var(--bg3); color: var(--fg); }
+.toc .tw::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.toc li.open > .tw::before { transform: rotate(45deg); margin-top: -3px; }
+.toc .part { display: block; }
+.toc .part-t { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; cursor: pointer; text-align: left;
+  font: 700 11.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--fg2); padding: 18px 10px 6px; }
+.toc .part-t::after { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 6px; }
+.toc .part.open > .part-t::after { transform: rotate(45deg); }
+.toc .part-t:hover { color: var(--fg); }
+.toc .part > .kids { display: none; list-style: none; margin: 0; padding: 0; }
+.toc .part.open > .kids { display: block; }
+.toc .d1 > a, .toc .d1 > .soon-t { padding-left: 22px; font-size: 14px; }
+.toc .d2 > a { padding-left: 36px; font-size: 13.5px; }
+.toc .soon-t { display: block; padding: 6px 10px; color: var(--fg2); opacity: .7; font-size: 14px; }
+.toc .soon-t::after { content: " · pronto · soon"; font-size: 11px; }
