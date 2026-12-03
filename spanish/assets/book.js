@@ -152,6 +152,21 @@
     posT = setTimeout(() => { st.last = { u: PAGE, t: title, y: r, ts: Date.now() }; save(); }, 400);
   };
   addEventListener('scroll', onScroll, { passive: true });
+
+  // ---------- bottom bar (phones/tablets) + back to top ----------
+  const bbar = $('#bbar'), totop = $('#totop');
+  function showBar(v) { if (bbar) bbar.classList.toggle('away', !v); }
+  let barY = scrollY;
+  addEventListener('scroll', () => {
+    const y = scrollY, dy = y - barY;
+    const nearEnd = y > d.documentElement.scrollHeight - innerHeight - 80;
+    if (y < 60 || nearEnd || dy < -6) showBar(true);
+    else if (dy > 6) showBar(false);
+    if (Math.abs(dy) > 6) barY = y;
+    if (totop) totop.hidden = y < innerHeight * 1.5;
+  }, { passive: true });
+  if (bbar) $('.bb-mid', bbar).onclick = () => { if (html.classList.contains('focus')) setFocus(false); setSidebar(true); };
+  if (totop) totop.onclick = () => scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
   if (/[?&]resume\b/.test(location.search) && st.last && st.last.u === PAGE) {
     addEventListener('load', () => scrollTo(0, st.last.y * docH()));
   } else if (!location.hash) { st.last = { u: PAGE, t: title, y: 0, ts: Date.now() }; save(); }
@@ -186,13 +201,25 @@
     return ids.every(([id, m]) => st.ex[id] && st.ex[id].h === m.h && st.ex[id].r && st.ex[id].r[0] >= m.n) ? 'done' : st.seen[u] ? 'visited' : '';
   }
   function refreshNav() {
-    $$('#sidebar a[data-page], .lessons a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
+    $$('#sidebar a[data-page], .lessons a[data-page], .dots a[data-page]').forEach((a) => { a.classList.remove('done', 'visited'); const s = pageDone(a.dataset.page); if (s) a.classList.add(s); });
     const s = stats();
     $('#side-bar').style.width = s.pct + '%';
     $('#side-pct').textContent = s.pct + '%';
     const pd = $('.page-done');
-    if (pd) pd.hidden = pageDone(PAGE) !== 'done' || !$('.ex');
+    const done = pageDone(PAGE) === 'done' && !!$('.ex');
+    if (pd) pd.hidden = !done;
+    const bn = $('#bbar .bb-next');
+    if (bn) bn.classList.toggle('ready', done);
+    // the moment the last drill is finished: point to the next lesson
+    justFinished = done && wasDone === false;
+    if (justFinished) {
+      const nc = $('.next-card b');
+      toast(nc ? '✓ ¡Lección completada! · Lesson complete — Siguiente · Next: ' + nc.textContent : '✓ ¡Página completada! · Page complete');
+      showBar(true);
+    }
+    wasDone = done;
   }
+  let wasDone = null, justFinished = false;
 
   // ---------- answer checking ----------
   const decode = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))));
@@ -273,7 +300,7 @@
       showScore();
       sec._sol();
       refreshNav();
-      if (!silent) {
+      if (!silent && !justFinished) {
         if (credit === items.length) toast(near && !st.prefs.strict ? '¡Muy bien! · Well done! All correct — but check the accents marked ≈.' : '¡Perfecto! 🎉 · Perfect! All correct.');
         else if (answered < items.length) toast(`${credit}/${items.length} correctas · correct — ${items.length - answered} sin responder · unanswered`);
         else toast(`${credit}/${items.length} correctas · correct. Fix the ones marked ✗ and check again.`);
@@ -424,12 +451,35 @@
     sb.hidden = false; si.focus();
     if (!loaded) { loaded = true; const s = d.createElement('script'); s.src = ROOT + 'assets/search.js'; s.onload = runSearch; d.head.appendChild(s); }
   }
+  const H = (s) => String(s).replace(/[<&"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '"': '&quot;' })[c]);
+  const ART = /^(el|la|los|las|un|una|unos|unas|el\/la)\s+/;
   function runSearch() {
-    const q = fold(si.value.toLowerCase().trim());
-    if (!q || !window.SEARCH) { sr.innerHTML = ''; return; }
+    const S = window.SEARCH;
+    const q = fold(si.value.toLowerCase().trim()).replace(/[¿?¡!.,]/g, '');
+    if (!q || !S) { sr.innerHTML = ''; return; }
     const terms = q.split(/\s+/);
+    let out = '';
+    // "1.4.7" → straight to that drill
+    const raw = si.value.trim(), byId = /^\d+\.\d+\.\d+$/.test(raw) && S.docs.find((x) => x.k === 'd' && x.id === raw);
+    if (byId) out += `<li class="sr-go"><a href="${ROOT}${byId.u}"><b>✎ Ir al ejercicio · Go to drill ${H(byId.t)}</b><small>${H(S.labels[byId.p] || '')}</small></a></li>`;
+    // words: Spanish (with or without its article) or English
+    const words = [];
+    for (const w of S.words) {
+      const es = fold(w[0].toLowerCase()).replace(/[¿?¡!.,]/g, ''), bare = es.replace(ART, ''), en = fold(w[1].toLowerCase()), enBare = en.replace(/^(the|a|an|to) /, '');
+      let sc = 0;
+      if (es === q || bare === q) sc = 100;
+      else if (enBare === q || en === q) sc = 90;
+      else if (bare.startsWith(q) || es.startsWith(q)) sc = 60;
+      else if (new RegExp('\\b' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(en)) sc = 40 - Math.min(20, en.length / 4);
+      else if (q.length > 2 && es.includes(q)) sc = 20;
+      if (sc) words.push([sc - es.split(' ').length + (w[3] ? 3 : 0), w]); // nouns with their article first
+    }
+    words.sort((a, b) => b[0] - a[0]);
+    if (words.length) {
+      out += `<li class="sr-h">Palabras · Words</li>` + words.slice(0, 8).map(([, w]) => `<li class="sr-w"><a href="${ROOT}${w[2]}"><span${w[3] ? ` data-g="${w[3]}"` : ''}>${H(w[0])}</span> — ${H(w[1])}<small>${H(S.labels[w[2].split('#')[0]] || '')}</small></a></li>`).join('');
+    }
     const res = [];
-    for (const doc of window.SEARCH) {
+    for (const doc of S.docs) {
       const hay = fold((doc.t + ' ' + doc.x).toLowerCase());
       if (!terms.every((t) => hay.includes(t))) continue;
       const score = terms.reduce((s, t) => s + (fold(doc.t.toLowerCase()).includes(t) ? 10 : 0) + hay.split(t).length, 0);
@@ -442,10 +492,21 @@
       let hl = snip; if (fs.length === snip.length) { let out = '', last = 0; fs.replace(re, (m, g, off) => { out += snip.slice(last, off) + '<mark>' + snip.slice(off, off + m.length) + '</mark>'; last = off + m.length; return m; }); hl = out + snip.slice(last); }
       res.push({ doc, score, hl: (at ? '…' : '') + hl + '…' });
     }
-    res.sort((a, b) => b.score - a.score);
-    sr.innerHTML = res.slice(0, 40).map((r) => `<li><a href="${ROOT}${r.doc.u}"><b>${r.doc.t}</b>${r.hl}</a></li>`).join('') || '<li style="padding:8px;color:var(--fg2)">Sin resultados · No results</li>';
+    // group by lesson: best lesson first, its sections and drills under it
+    const groups = new Map();
+    for (const r of res) { const g = groups.get(r.doc.p) || { best: 0, items: [] }; g.best = Math.max(g.best, r.score); g.items.push(r); groups.set(r.doc.p, g); }
+    const gs = [...groups.entries()].sort((a, b) => b[1].best - a[1].best).slice(0, 12);
+    if (gs.length) out += `<li class="sr-h">Lecciones · Lessons</li>`;
+    for (const [p, g] of gs) {
+      g.items.sort((a, b) => b.score - a.score);
+      out += `<li class="sr-g"><a class="sr-gt" href="${ROOT}${p}">${H(S.labels[p] || p)}</a><ol>` + g.items.slice(0, 4).map((r) =>
+        `<li><a href="${ROOT}${r.doc.u}"><b>${r.doc.k === 'd' ? '✎ ' : '§ '}${H(r.doc.t)}</b>${r.hl}</a></li>`).join('') +
+        (g.items.length > 4 ? `<li class="sr-more">+${g.items.length - 4} más · more</li>` : '') + '</ol></li>';
+    }
+    sr.innerHTML = out || '<li class="sr-none">Sin resultados · No results</li>';
   }
   si.addEventListener('input', runSearch);
+  si.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = $('a', sr); if (a) { e.preventDefault(); location.href = a.href; sb.hidden = true; } } });
   $('#btn-search').onclick = () => (sb.hidden ? openSearch() : (sb.hidden = true));
   sr.addEventListener('click', () => { sb.hidden = true; });
   d.addEventListener('keydown', (e) => {
