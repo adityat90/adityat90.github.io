@@ -76,14 +76,68 @@
     const onPath = !!li.querySelector('.active') || li.classList.contains('active');
     if (k in st.nav && !onPath) setOpen(li, st.nav[k]);
   });
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // slide a branch open or closed (height + fade); a second tap mid-animation reverses it
+  function toggleBranch(li, open) {
+    const kids = li.querySelector(':scope > .kids');
+    if (kids._anim) { kids._anim.onfinish = null; kids._anim.cancel(); kids._anim = null; }
+    li.classList.remove('closing');
+    if (!kids.animate || reduceMotion()) { setOpen(li, open); return; }
+    if (open) setOpen(li, true);
+    const h = kids.scrollHeight, ms = Math.min(380, 160 + h / 6);
+    kids.style.overflow = 'hidden';
+    if (!open) { li.classList.add('closing'); const t = li.querySelector(':scope > .tw, :scope > .part-t'); if (t) t.setAttribute('aria-expanded', false); }
+    const frames = [{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }];
+    kids._anim = kids.animate(open ? frames : frames.reverse(), { duration: ms, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    kids._anim.onfinish = () => { kids.style.overflow = ''; kids._anim = null; if (!open) { li.classList.remove('closing'); setOpen(li, false); } };
+  }
   $('#sidebar').addEventListener('click', (e) => {
     const t = e.target.closest('.tw, .part-t'); if (!t) return;
     e.preventDefault();
-    const li = t.parentElement, open = !li.classList.contains('open');
-    setOpen(li, open); (st.nav = st.nav || {})[li.dataset.k] = open; save();
+    const li = t.parentElement, open = !li.classList.contains('open') || li.classList.contains('closing');
+    toggleBranch(li, open); (st.nav = st.nav || {})[li.dataset.k] = open; save();
   });
   const act = $('#sidebar .active');
   if (act) act.scrollIntoView({ block: 'center' });
+
+  // swipe right anywhere to pull the menu out, swipe left to push it back (phones and tablets)
+  (function swipe() {
+    const sb = $('#sidebar'), scrim = $('#scrim');
+    let sx = null, sy = 0, drag = null, wasOpen = false, w = 300, off = 0, lx = 0, lt = 0, vx = 0;
+    d.addEventListener('touchstart', (e) => {
+      sx = null;
+      if (!mobile() || html.classList.contains('focus') || e.touches.length !== 1) return;
+      wasOpen = !html.classList.contains('nosidebar');
+      // leave sideways scrolling of tables, grids and text fields alone
+      if (!wasOpen && e.target.closest('input, textarea, select, .table-wrap, .conj-grid, .opts')) return;
+      const t = e.touches[0]; sx = lx = t.clientX; sy = t.clientY; lt = e.timeStamp; vx = 0; drag = null; w = sb.offsetWidth;
+    }, { passive: true });
+    d.addEventListener('touchmove', (e) => {
+      if (sx === null) return;
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (drag === null) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        drag = Math.abs(dx) > Math.abs(dy) * 1.4 && (wasOpen ? dx < 0 : dx > 0);
+        if (!drag) { sx = null; return; }
+        html.classList.add('sb-drag');
+      }
+      e.preventDefault();
+      off = wasOpen ? Math.min(0, Math.max(-w, dx)) : Math.min(0, -w + dx);
+      sb.style.transform = 'translateX(' + off + 'px)';
+      scrim.style.opacity = String(1 + off / w);
+      const dt = e.timeStamp - lt; if (dt > 0) vx = (t.clientX - lx) / dt; lx = t.clientX; lt = e.timeStamp;
+    }, { passive: false });
+    const end = () => {
+      if (sx === null || !drag) { sx = null; return; }
+      sx = null;
+      const open = vx > 0.4 ? true : vx < -0.4 ? false : off > -w / 2;
+      html.classList.remove('sb-drag');
+      sb.style.transform = ''; scrim.style.opacity = '';
+      setSidebar(open);
+    };
+    d.addEventListener('touchend', end);
+    d.addEventListener('touchcancel', end);
+  })();
 
   // ---------- reading position ----------
   const prevLast = st.last;

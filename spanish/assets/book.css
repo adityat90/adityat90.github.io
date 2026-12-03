@@ -382,3 +382,13 @@ html:not(.nogender) .tr-choice .c-f { border-color: var(--gf); color: var(--gf);
 .toc .d2 > a { padding-left: 36px; font-size: 13.5px; }
 .toc .soon-t { display: block; padding: 6px 10px; color: var(--fg2); opacity: .7; font-size: 14px; }
 .toc .soon-t::after { content: " · pronto · soon"; font-size: 11px; }
+/* tree: chevrons turn back as soon as a branch starts closing */
+.toc li.closing > .tw::before { transform: rotate(-45deg); margin-top: 0; }
+.toc .part.closing > .part-t::after { transform: rotate(-45deg); }
+.toc li.closing > .kids { display: block; }
+/* swipe: the menu follows the finger; the dimmed backdrop fades with it */
+html.sb-drag #sidebar { transition: none; }
+@media (max-width: 1099px) {
+  html.sb-drag #scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 25; }
+  #scrim { transition: opacity .25s; }
+}
