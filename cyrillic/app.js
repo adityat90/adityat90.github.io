@@ -1,6 +1,7 @@
 /* Cyrillic reading trainer. Plain script, no dependencies. Uses globalThis.CYR (core.js). */
 (function () {
 'use strict';
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const C = globalThis.CYR;
 const LESSONS = C.LESSONS;
 const NO_SIGNS = l => l.lo !== 'ь' && l.lo !== 'ъ';
@@ -40,10 +41,11 @@ const lcase1 = s => s ? s[0].toLowerCase() + s.slice(1) : s;
 
 /* ===================== state ===================== */
 const KEY = 'cyr.v1';
-const defaults = () => ({ done: {}, best: {}, srs: {}, theme: 'dark', song: '', mode: 'show', novoice: false });
+const defaults = () => ({ done: {}, best: {}, srs: {}, theme: 'dark', song: '', mode: 'show', novoice: false, run: {} });
 let S = (function () {
   try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { return defaults(); }
 })();
+function ensureRun() { if (!S.run || typeof S.run !== 'object') S.run = {}; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
 function unlocked() {
   let m = 0;
@@ -170,16 +172,29 @@ function mountItem(host, item, o) {
     fb.hidden = false;
     fb.className = 'fb ' + (ok ? 'good' : 'bad');
     fb.innerHTML = html;
-    const nb = h('button', { type: 'button', class: 'btn primary big', onclick: o.onNext }, o.last ? 'Finish' : 'Next');
-    card.append(nb);
-    nb.focus({ preventScroll: true });
-    // Let the on-screen keyboard close before bringing the feedback into view.
-    setTimeout(() => nb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350);
+    const label = o.last ? 'Finish' : 'Next';
+    const inp = $('input.inp', card);
+    const rowBtn = $('.inrow .btn', card);
+    if (inp && rowBtn) {
+      // Typed drill: keep the input focused so the phone keyboard stays open.
+      // The Check button turns into Next, and Enter moves on.
+      rowBtn.textContent = label + ' →';
+      rowBtn.disabled = false;
+      rowBtn.addEventListener('click', o.onNext);
+      setTimeout(() => inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); o.onNext(); } }), 0);
+      inp.focus({ preventScroll: true });
+    } else {
+      const nb = h('button', { type: 'button', class: 'btn primary big', onclick: o.onNext }, label + ' →');
+      card.append(nb);
+      nb.focus({ preventScroll: true });
+      nb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
     if (say) speak(say);
     o.onResult(ok);
   }
   if (o.retry) card.append(h('span', { class: 'retry' }, 'second try'));
   item.render(card, submit);
+  card.querySelectorAll('.opts .opt, .vowels button').forEach((b, i) => { if (i < 9) b.dataset.k = i + 1; });
   card.append(fb);
   const inp = $('input.inp', card);
   if (inp) inp.focus({ preventScroll: true });
@@ -204,15 +219,32 @@ document.addEventListener('focusin', e => {
 document.addEventListener('focusout', e => {
   if (e.target.matches && e.target.matches('input.inp')) document.body.classList.remove('typing');
 });
+/* Keyboard shortcuts for button drills: 1-9 pick an option or vowel. */
+document.addEventListener('keydown', e => {
+  if (!activeCard || !activeCard.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches && e.target.matches('input, textarea')) return;
+  if (/^[1-9]$/.test(e.key)) {
+    const opts = activeCard.querySelectorAll('.opts .opt, .vowels button');
+    const b = opts[+e.key - 1];
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  }
+});
 if (window.visualViewport) visualViewport.addEventListener('resize', () => {
   if (document.body.classList.contains('typing') && activeCard && activeCard.isConnected) activeCard.scrollIntoView({ block: 'start' });
 });
 
 /* Runs items one after another; wrong ones are re-queued once at the end. */
-function runDrill(host, items, onDone) {
-  const total = items.length;
-  let queue = items.map(item => ({ item, retry: false }));
-  let seen = 0, good = 0;
+function runDrill(host, items, onDone, opts) {
+  opts = opts || {};
+  const r = opts.resume;
+  const total = r ? r.total : items.length;
+  let queue = r ? r.queue : items.map(item => ({ item, retry: false }));
+  let seen = r ? r.seen : 0, good = r ? r.good : 0;
+  // Saves what's left so a reload or a later visit picks up here.
+  const persist = cur => opts.onSave && opts.onSave({
+    total, seen, good,
+    queue: (cur ? [cur] : []).concat(queue).map(q => ({ k: q.item.key, retry: q.retry })),
+  });
   host.innerHTML = '';
   const bar = h('i', { style: 'width:0%' });
   const lab = h('span', {}, '');
@@ -221,6 +253,7 @@ function runDrill(host, items, onDone) {
   function step() {
     if (!queue.length) { onDone({ correct: good, total }); return; }
     const q = queue.shift();
+    persist(q);
     bar.style.width = pct(seen, total) + '%';
     lab.textContent = seen + ' of ' + total + ' done · ' + good + ' right first try';
     mountItem(stage, q.item, {
@@ -232,6 +265,7 @@ function runDrill(host, items, onDone) {
           if (ok) good++; else queue.push({ item: q.item, retry: true });
           if (q.item.record) q.item.record(ok);
         }
+        persist(null);
         bar.style.width = pct(seen, total) + '%';
         lab.textContent = seen + ' of ' + total + ' done · ' + good + ' right first try';
       },
@@ -244,6 +278,7 @@ function runDrill(host, items, onDone) {
 /* ---- item builders ---- */
 function typedItem(o) {
   return {
+    key: o.key,
     record: o.record,
     render(card, submit) {
       if (o.badge) card.append(h('span', { class: 'badge', title: 'Word from the song' }, '♪ song'));
@@ -251,8 +286,8 @@ function typedItem(o) {
       const inp = typedInput();
       const go = () => {
         const v = inp.value.trim();
-        if (!v) return;
-        inp.disabled = true; btn.disabled = true;
+        if (!v || inp.readOnly) return;
+        inp.readOnly = true;
         const ok = o.check(v);
         submit(ok, o.fb(ok, v), o.say);
       };
@@ -267,6 +302,7 @@ const LETTER_ACCEPT = L => L.lo === 'е' ? ['ye', 'e'] : [L.rom];
 function letterItem(L, which, record) {
   const acc = LETTER_ACCEPT(L);
   return typedItem({
+    key: 'L:' + L.lo + ':' + which,
     record,
     prompt: () => h('div', { class: 'prompt', 'data-say': L.lo, 'data-nopop': '' }, L[which]),
     check: v => acc.includes(C.normalize(v)),
@@ -286,6 +322,7 @@ function wordFb(x, ok, extra) {
 function wordItem(x, opts) {
   opts = opts || {};
   return typedItem({
+    key: (opts.hand ? 'H:' : 'W:') + x.w,
     badge: x.song,
     prompt: () => h('div', { class: 'prompt ' + (opts.hand ? 'hand' : 'word'), 'data-say': x.w, 'data-nopop': '' }, C.display(x)),
     check: v => C.checkAnswer(v, x.w),
@@ -296,6 +333,7 @@ function wordItem(x, opts) {
 
 function stressItem(x) {
   return {
+    key: 'S:' + x.w,
     render(card, submit) {
       if (x.song) card.append(h('span', { class: 'badge' }, '♪ song'));
       card.append(h('p', { class: 'dim small' }, 'Tap the stressed vowel.'));
@@ -325,6 +363,7 @@ function stressItem(x) {
 
 function choiceItem(x, others) {
   return {
+    key: 'C:' + x.w,
     render(card, submit) {
       card.append(h('div', { class: 'prompt word', 'data-say': x.w, 'data-nopop': '' }, C.display(x)),
         h('p', { class: 'dim small' }, 'How is it really said?'));
@@ -373,6 +412,7 @@ function viewLearn(el) {
     const pv = L.kind === 'letters' ? L.letters.map(c => c.toUpperCase()).join(' ')
       : ({ stress: 'Ударе́ние', cursive: 'Рукопись', exceptions: 'Что?', test: '★ ★ ★' })[L.kind];
     const status = done ? '✓ Done' + (S.best[L.n] != null ? ' · best ' + S.best[L.n] + '%' : '')
+      : S.run && S.run[L.n] ? 'In progress'
       : (L.n === nxt ? 'Up next' : (S.best[L.n] != null ? 'Best ' + S.best[L.n] + '%' : ''));
     el.append(h('a', { class: 'lcard' + (done ? ' done' : '') + (L.n === nxt ? ' next' : ''), href: '#/lesson/' + L.n },
       h('div', { class: 'num' }, done ? '✓' : String(L.n)),
@@ -390,6 +430,19 @@ function viewLearn(el) {
   }, 'Reset progress'));
 }
 
+/* Rebuild a saved drill item from its key. */
+function itemFromKey(k) {
+  const [t, a, b] = k.split(':');
+  if (t === 'L') { const L = C.LETTERS.find(l => l.lo === a); return L && letterItem(L, b); }
+  const x = C.lookup(a);
+  if (!x) return null;
+  if (t === 'W') return wordItem(x);
+  if (t === 'H') return wordItem(x, { hand: true });
+  if (t === 'S') return stressItem(x);
+  if (t === 'C') return choiceItem(x, C.WORDS.filter(w => w.say).map(w => w.say));
+  return null;
+}
+
 /* ---- lesson helpers ---- */
 function lessonHeader(L) {
   return h('div', {}, h('p', { class: 'dim small' }, h('a', { href: '#/' }, '← All lessons'), ' · Lesson ' + L.n),
@@ -398,28 +451,49 @@ function lessonHeader(L) {
 }
 
 /* stages: [{title, sub, items: () => [item]}] */
-function playStages(host, stages, onFinish) {
-  const results = [];
+function playStages(host, stages, onFinish, n) {
+  ensureRun();
+  let results = [];
+  const saveRun = (stage, drill) => { S.run[n] = { stage, results: results.slice(), drill: drill || null }; save(); };
   function intro(i, label) {
     host.innerHTML = '';
     host.append(h('div', { class: 'card' }, h('h2', {}, stages[i].title), stages[i].sub ? h('p', { class: 'dim' }, stages[i].sub) : null,
       h('button', { type: 'button', class: 'btn primary big', onclick: () => run(i) }, label || 'Start')));
     if (i === 0 && label === 'Start') host.scrollIntoView({ block: 'nearest' });
   }
-  function run(i) {
+  function run(i, resume) {
     host.innerHTML = '';
     host.append(h('h2', {}, stages[i].title));
     const box = h('div');
     host.append(box);
     host.scrollIntoView({ block: 'start' });
-    runDrill(box, stages[i].items(), res => {
+    runDrill(box, resume ? [] : stages[i].items(), res => {
       results.push(res);
+      if (i + 1 < stages.length) saveRun(i + 1, null); else { delete S.run[n]; save(); }
       if (i + 1 < stages.length) {
         host.innerHTML = '';
         host.append(h('div', { class: 'card' }, h('h2', {}, stages[i].title + ': ' + res.correct + ' / ' + res.total),
           h('button', { type: 'button', class: 'btn primary big', onclick: () => intro(i + 1, 'Continue: ' + stages[i + 1].title) }, 'Continue: ' + stages[i + 1].title)));
       } else onFinish(results);
-    });
+    }, { resume, onSave: d => saveRun(i, d) });
+  }
+  // A drill left half-way is offered back.
+  const saved = S.run[n];
+  if (saved && stages[saved.stage]) {
+    results = saved.results || [];
+    const d = saved.drill;
+    const queue = d ? d.queue.map(q => ({ item: itemFromKey(q.k), retry: q.retry })).filter(q => q.item) : null;
+    const st = stages[saved.stage];
+    host.innerHTML = '';
+    host.append(h('div', { class: 'card' }, h('h2', {}, 'Pick up where you left off'),
+      h('p', { class: 'dim' }, st.title + (d ? ' · ' + d.seen + ' of ' + d.total + ' done · ' + d.good + ' right first try' : '')),
+      h('button', { type: 'button', class: 'btn primary big', onclick: () => {
+        if (queue && queue.length) run(saved.stage, { queue, seen: d.seen, good: d.good, total: d.total });
+        else run(saved.stage);
+      } }, 'Resume'),
+      h('button', { type: 'button', class: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: () => { delete S.run[n]; save(); results = []; intro(0, 'Start'); } }, 'Start over')));
+    setTimeout(() => host.scrollIntoView({ block: 'center' }), 0);
+    return;
   }
   intro(0, 'Start');
 }
@@ -488,11 +562,11 @@ function viewLesson(el, n) {
         items: () => shuffle(letters.filter(NO_SIGNS).flatMap(l => [letterItem(l, 'up'), letterItem(l, 'lo')])) },
       { title: 'Drill 2 · Read words', sub: 'Sound out each word and type its standard spelling. Song words are marked ♪.',
         items: () => lessonWords(n).map(x => wordItem(x)) },
-    ], r => finish(r, lastScore(r)));
+    ], r => finish(r, lastScore(r)), n);
   } else if (L.kind === 'stress') {
     el.append(stageHost);
     playStages(stageHost, [{ title: 'Drill · Find the stress', sub: 'Tap the vowel that is stressed.',
-      items: () => L.drill.map(w => C.lookup(w)).filter(x => x && x.st >= 0).map(stressItem) }], r => finish(r, lastScore(r)));
+      items: () => L.drill.map(w => C.lookup(w)).filter(x => x && x.st >= 0).map(stressItem) }], r => finish(r, lastScore(r)), n);
   } else if (L.kind === 'cursive') {
     el.append(h('div', { class: 'card' }, h('h2', {}, 'All 33 letters'), h('div', { class: 'grid' },
       C.LETTERS.map(l => h('div', { class: 'gc', 'data-say': l.lo, 'data-nopop': '' },
@@ -500,12 +574,12 @@ function viewLesson(el, n) {
     el.append(stageHost);
     playStages(stageHost, [{ title: 'Drill · Read the handwriting', sub: 'Type the standard spelling of each handwritten word.',
       items: () => shuffle(L.drill.map(w => C.lookup(w) || { w, st: -1, en: '', say: null, cap: false, song: false, rom: C.romanize(w) })).map(x => wordItem(x, { hand: true })) }],
-      r => finish(r, lastScore(r)));
+      r => finish(r, lastScore(r)), n);
   } else if (L.kind === 'exceptions') {
     el.append(stageHost);
     const ex = C.WORDS.filter(x => x.say);
     playStages(stageHost, [{ title: 'Drill · How is it really said?', sub: 'Pick the real pronunciation.',
-      items: () => shuffle(ex).map(x => choiceItem(x, ex.map(e => e.say))) }], r => finish(r, lastScore(r)));
+      items: () => shuffle(ex).map(x => choiceItem(x, ex.map(e => e.say))) }], r => finish(r, lastScore(r)), n);
   } else if (L.kind === 'test') {
     el.append(stageHost);
     playStages(stageHost, [
@@ -513,7 +587,7 @@ function viewLesson(el, n) {
         items: () => pickN(C.WORDS.filter(x => !x.song), L.testSize).map(x => wordItem(x)) },
       { title: 'Song round', sub: L.songSize + ' words from the song, one at a time.',
         items: () => pickN(C.WORDS.filter(x => x.song), L.songSize).map(x => wordItem(x)) },
-    ], r => finish(r, { correct: r.reduce((a, b) => a + b.correct, 0), total: r.reduce((a, b) => a + b.total, 0) }));
+    ], r => finish(r, { correct: r.reduce((a, b) => a + b.correct, 0), total: r.reduce((a, b) => a + b.total, 0) }), n);
   }
 }
 

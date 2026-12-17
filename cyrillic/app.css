@@ -174,3 +174,9 @@ body.typing{padding-bottom:40vh}
   body.typing .drill .prompt.hand{font-size:40px}
   body.typing .drill{padding:12px}
 }
+/* number-key hints on devices with a real keyboard */
+@media (hover:hover) and (pointer:fine){
+  .opts .opt[data-k],.vowels button[data-k]{position:relative}
+  .opts .opt[data-k]::after,.vowels button[data-k]::after{content:attr(data-k);position:absolute;top:3px;right:7px;font:600 11px var(--ui);color:var(--dim)}
+}
+.inp[readonly]{border-color:var(--line);opacity:.85}
