@@ -173,7 +173,8 @@ function mountItem(host, item, o) {
     const nb = h('button', { type: 'button', class: 'btn primary big', onclick: o.onNext }, o.last ? 'Finish' : 'Next');
     card.append(nb);
     nb.focus({ preventScroll: true });
-    nb.scrollIntoView({ block: 'center' });
+    // Let the on-screen keyboard close before bringing the feedback into view.
+    setTimeout(() => nb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350);
     if (say) speak(say);
     o.onResult(ok);
   }
@@ -182,8 +183,30 @@ function mountItem(host, item, o) {
   card.append(fb);
   const inp = $('input.inp', card);
   if (inp) inp.focus({ preventScroll: true });
-  (inp || card).scrollIntoView({ block: 'center' });
+  pinCard(card);
 }
+
+/* Keep the drill card's prompt and input above the on-screen keyboard:
+   while typing, the tab bar hides, the prompt shrinks and the card is
+   pinned just under the top bar. */
+let activeCard = null;
+function pinCard(card) {
+  activeCard = card;
+  card.scrollIntoView({ block: 'start' });
+}
+document.addEventListener('focusin', e => {
+  if (e.target.matches && e.target.matches('input.inp')) {
+    document.body.classList.add('typing');
+    const c = e.target.closest('.drill');
+    if (c) setTimeout(() => pinCard(c), 300);
+  }
+});
+document.addEventListener('focusout', e => {
+  if (e.target.matches && e.target.matches('input.inp')) document.body.classList.remove('typing');
+});
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  if (document.body.classList.contains('typing') && activeCard && activeCard.isConnected) activeCard.scrollIntoView({ block: 'start' });
+});
 
 /* Runs items one after another; wrong ones are re-queued once at the end. */
 function runDrill(host, items, onDone) {
@@ -233,9 +256,9 @@ function typedItem(o) {
         const ok = o.check(v);
         submit(ok, o.fb(ok, v), o.say);
       };
-      const btn = h('button', { type: 'button', class: 'btn primary big', onclick: go }, 'Check');
+      const btn = h('button', { type: 'button', class: 'btn primary', onclick: go }, 'Check');
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-      card.append(inp, btn);
+      card.append(h('div', { class: 'inrow' }, inp, btn));
     },
   };
 }

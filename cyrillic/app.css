@@ -158,3 +158,19 @@ textarea.song:focus{outline:none;border-color:var(--accent)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media (min-width:600px){.drill .prompt{font-size:80px}.drill .prompt.word{font-size:56px}}
+
+/* typing on a phone: keep prompt + input above the keyboard */
+.inrow{display:flex;gap:8px;align-items:stretch}
+.inrow .inp{flex:1;min-width:0;margin-bottom:0}
+.inrow .btn{min-height:52px;flex:none}
+.drill{scroll-margin-top:96px}
+.drill .btn.big{scroll-margin-bottom:96px}
+.drill .fb{margin-top:12px}
+body.typing .tabbar{display:none}
+body.typing{padding-bottom:40vh}
+@media (max-width:600px){
+  body.typing .drill .prompt{font-size:48px;margin:2px 0 8px}
+  body.typing .drill .prompt.word{font-size:34px}
+  body.typing .drill .prompt.hand{font-size:40px}
+  body.typing .drill{padding:12px}
+}
