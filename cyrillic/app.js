@@ -160,7 +160,13 @@ function typedInput() {
 }
 
 /* An item = { render(card, submit(ok, feedbackHtml, speakText)), record?(ok) } */
+/* Holds focus for a moment while one drill item is swapped for the next,
+   so focus goes input → input and the phone keyboard never closes. */
+const kbKeeper = h('input', { type: 'text', class: 'kb-keeper', tabindex: '-1', 'aria-hidden': 'true', autocomplete: 'off' });
+document.body.append(kbKeeper);
 function mountItem(host, item, o) {
+  const prev = document.activeElement;
+  if (prev && prev.matches && prev.matches('input.inp') && host.contains(prev)) kbKeeper.focus({ preventScroll: true });
   host.innerHTML = '';
   const card = h('div', { class: 'card drill' });
   host.append(card);
@@ -286,8 +292,11 @@ function typedItem(o) {
       const inp = typedInput();
       const go = () => {
         const v = inp.value.trim();
-        if (!v || inp.readOnly) return;
-        inp.readOnly = true;
+        if (!v || inp.dataset.done) return;
+        // Not readOnly: Android hides the keyboard for read-only inputs.
+        inp.dataset.done = '1';
+        const kept = inp.value;
+        inp.addEventListener('input', () => { inp.value = kept; });
         const ok = o.check(v);
         submit(ok, o.fb(ok, v), o.say);
       };
