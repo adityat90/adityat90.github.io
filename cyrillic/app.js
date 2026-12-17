@@ -193,7 +193,6 @@ function mountItem(host, item, o) {
       const nb = h('button', { type: 'button', class: 'btn primary big', onclick: o.onNext }, label + ' →');
       card.append(nb);
       nb.focus({ preventScroll: true });
-      nb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     if (say) speak(say);
     o.onResult(ok);
@@ -204,27 +203,52 @@ function mountItem(host, item, o) {
   card.append(fb);
   const inp = $('input.inp', card);
   if (inp) inp.focus({ preventScroll: true });
-  pinCard(card);
+  activeCard = card;
 }
 
-/* Keep the drill card's prompt and input above the on-screen keyboard:
-   while typing, the tab bar hides, the prompt shrinks and the card is
-   pinned just under the top bar. */
+/* ---- Full-screen drill mode ----
+   Drills run in a fixed overlay sized to the visible viewport (above the phone
+   keyboard). The page behind is locked, so nothing scrolls or jumps. */
 let activeCard = null;
-function pinCard(card) {
-  activeCard = card;
-  card.scrollIntoView({ block: 'start' });
+let F = null;
+function fitFocus() {
+  if (!F) return;
+  const vv = window.visualViewport;
+  F.el.style.top = (vv ? vv.offsetTop : 0) + 'px';
+  F.el.style.height = (vv ? vv.height : window.innerHeight) + 'px';
 }
-document.addEventListener('focusin', e => {
-  if (e.target.matches && e.target.matches('input.inp')) {
-    document.body.classList.add('typing');
-    const c = e.target.closest('.drill');
-    if (c) setTimeout(() => pinCard(c), 300);
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', fitFocus);
+  visualViewport.addEventListener('scroll', fitFocus);
+}
+function openFocus(title, onClose) {
+  if (!F) {
+    const ttl = h('div', { class: 'fm-title' });
+    const close = h('button', { type: 'button', class: 'fm-close', 'aria-label': 'Close drill' }, '✕');
+    const extra = h('div', { class: 'fm-extra' });
+    const body = h('div', { class: 'fm-body' });
+    const el = h('div', { class: 'focusmode', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'fm-head' }, ttl, close), extra, body);
+    F = { el, ttl, close, extra, body, onClose: null };
+    close.addEventListener('click', () => { const f = F.onClose; closeFocus(); if (f) f(); else route(); });
+    document.body.append(el);
+    document.documentElement.classList.add('drilling');
   }
-});
-document.addEventListener('focusout', e => {
-  if (e.target.matches && e.target.matches('input.inp')) document.body.classList.remove('typing');
-});
+  F.ttl.textContent = title || '';
+  F.onClose = onClose || null;
+  F.extra.innerHTML = '';
+  F.body.innerHTML = '';
+  fitFocus();
+  return F;
+}
+function closeFocus() {
+  if (!F) return;
+  F.el.remove();
+  F = null;
+  activeCard = null;
+  document.documentElement.classList.remove('drilling');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && F) F.close.click(); });
 /* Keyboard shortcuts for button drills: 1-9 pick an option or vowel. */
 document.addEventListener('keydown', e => {
   if (!activeCard || !activeCard.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -234,9 +258,6 @@ document.addEventListener('keydown', e => {
     const b = opts[+e.key - 1];
     if (b && !b.disabled) { e.preventDefault(); b.click(); }
   }
-});
-if (window.visualViewport) visualViewport.addEventListener('resize', () => {
-  if (document.body.classList.contains('typing') && activeCard && activeCard.isConnected) activeCard.scrollIntoView({ block: 'start' });
 });
 
 /* Runs items one after another; wrong ones are re-queued once at the end. */
@@ -251,11 +272,12 @@ function runDrill(host, items, onDone, opts) {
     total, seen, good,
     queue: (cur ? [cur] : []).concat(queue).map(q => ({ k: q.item.key, retry: q.retry })),
   });
-  host.innerHTML = '';
+  const f = openFocus(opts.title, opts.onClose);
   const bar = h('i', { style: 'width:0%' });
   const lab = h('span', {}, '');
   const stage = h('div');
-  host.append(h('div', { class: 'progress' }, bar), h('div', { class: 'prog-l' }, lab), stage);
+  f.extra.append(h('div', { class: 'progress' }, bar), h('div', { class: 'prog-l' }, lab));
+  f.body.append(stage);
   function step() {
     if (!queue.length) { onDone({ correct: good, total }); return; }
     const q = queue.shift();
@@ -468,23 +490,20 @@ function playStages(host, stages, onFinish, n) {
     host.innerHTML = '';
     host.append(h('div', { class: 'card' }, h('h2', {}, stages[i].title), stages[i].sub ? h('p', { class: 'dim' }, stages[i].sub) : null,
       h('button', { type: 'button', class: 'btn primary big', onclick: () => run(i) }, label || 'Start')));
-    if (i === 0 && label === 'Start') host.scrollIntoView({ block: 'nearest' });
   }
   function run(i, resume) {
-    host.innerHTML = '';
-    host.append(h('h2', {}, stages[i].title));
-    const box = h('div');
-    host.append(box);
-    host.scrollIntoView({ block: 'start' });
-    runDrill(box, resume ? [] : stages[i].items(), res => {
+    runDrill(null, resume ? [] : stages[i].items(), res => {
       results.push(res);
       if (i + 1 < stages.length) saveRun(i + 1, null); else { delete S.run[n]; save(); }
       if (i + 1 < stages.length) {
-        host.innerHTML = '';
-        host.append(h('div', { class: 'card' }, h('h2', {}, stages[i].title + ': ' + res.correct + ' / ' + res.total),
-          h('button', { type: 'button', class: 'btn primary big', onclick: () => intro(i + 1, 'Continue: ' + stages[i + 1].title) }, 'Continue: ' + stages[i + 1].title)));
-      } else onFinish(results);
-    }, { resume, onSave: d => saveRun(i, d) });
+        const f = openFocus(stages[i].title);
+        f.body.append(h('div', { class: 'card' }, h('div', { class: 'score' }, res.correct + ' / ' + res.total),
+          h('p', { class: 'dim', style: 'text-align:center' }, 'right first try'),
+          h('p', {}, 'Next: ' + stages[i + 1].title + (stages[i + 1].sub ? '. ' + stages[i + 1].sub : '')),
+          h('button', { type: 'button', class: 'btn primary big', onclick: () => run(i + 1) }, 'Continue →')));
+        $('.btn.primary', f.body).focus({ preventScroll: true });
+      } else { closeFocus(); onFinish(results); }
+    }, { resume, title: stages[i].title, onSave: d => saveRun(i, d) });
   }
   // A drill left half-way is offered back.
   const saved = S.run[n];
@@ -496,12 +515,11 @@ function playStages(host, stages, onFinish, n) {
     host.innerHTML = '';
     host.append(h('div', { class: 'card' }, h('h2', {}, 'Pick up where you left off'),
       h('p', { class: 'dim' }, st.title + (d ? ' · ' + d.seen + ' of ' + d.total + ' done · ' + d.good + ' right first try' : '')),
-      h('button', { type: 'button', class: 'btn primary big', onclick: () => {
+      h('button', { type: 'button', class: 'btn primary big', 'data-resume': '', onclick: () => {
         if (queue && queue.length) run(saved.stage, { queue, seen: d.seen, good: d.good, total: d.total });
         else run(saved.stage);
       } }, 'Resume'),
       h('button', { type: 'button', class: 'btn ghost', style: 'width:100%;margin-top:8px', onclick: () => { delete S.run[n]; save(); results = []; intro(0, 'Start'); } }, 'Start over')));
-    setTimeout(() => host.scrollIntoView({ block: 'center' }), 0);
     return;
   }
   intro(0, 'Start');
@@ -558,6 +576,8 @@ function viewLesson(el, n) {
   const L = LESSONS[n - 1];
   if (!L) { el.append(h('p', {}, 'No such lesson. '), h('a', { href: '#/' }, 'Back')); return; }
   el.append(lessonHeader(L));
+  if (S.run && S.run[n]) el.append(h('div', { class: 'card resume-top' }, h('b', {}, 'You\'re part-way through a drill.'),
+    h('button', { type: 'button', class: 'btn primary', onclick: () => $('[data-resume]', stageHost)?.click() }, 'Resume →')));
   const stageHost = h('div');
   const finish = (results, score) => endScreen(stageHost, L, results, score);
   const lastScore = r => r[r.length - 1];
@@ -626,11 +646,12 @@ function viewCards(el) {
     const box = h('div');
     host.append(box);
     runDrill(box, items, res => {
+      closeFocus();
       box.innerHTML = '';
       box.append(h('div', { class: 'card' }, h('div', { class: 'score' }, res.correct + ' / ' + res.total),
         h('p', { class: 'dim', style: 'text-align:center' }, 'right first try'),
         h('button', { type: 'button', class: 'btn primary big', onclick: () => route() }, 'Done')));
-    });
+    }, { title: 'Flashcards' });
   }
   if (due.length) {
     host.append(h('div', { class: 'card' }, h('h2', {}, due.length + ' card' + (due.length === 1 ? '' : 's') + ' due'),
@@ -650,10 +671,19 @@ function viewReader(el) {
   const sStreak = h('b', {}, '0'), sAcc = h('b', {}, '–'), sBest = h('b', {}, '0');
   el.append(h('div', { class: 'stats' }, h('div', {}, sStreak, 'streak'), h('div', {}, sBest, 'best streak'), h('div', {}, sAcc, 'accuracy')));
   const cb = h('input', { type: 'checkbox', id: 'songonly' });
-  cb.addEventListener('change', () => { songOnly = cb.checked; recent.length = 0; next(); });
+  cb.addEventListener('change', () => { songOnly = cb.checked; recent.length = 0; });
   el.append(h('label', { class: 'toggle' }, cb, '♪ Song words only'));
-  const host = h('div');
-  el.append(host);
+  const startBtn = h('button', { type: 'button', class: 'btn primary big' }, 'Start reading');
+  el.append(h('div', { class: 'card' }, startBtn));
+  let host = null;
+  startBtn.addEventListener('click', () => {
+    const f = openFocus('Reader', () => route());
+    f.extra.append(h('div', { class: 'fm-stats' }, 'Streak ', sStreak, ' · best ', sBest, ' · accuracy ', sAcc));
+    host = h('div');
+    f.body.append(host);
+    recent.length = 0;
+    next();
+  });
   function pool() { return C.WORDS.filter(x => x.lesson <= U && (!songOnly || x.song)); }
   function next() {
     const all = pool();
@@ -671,7 +701,6 @@ function viewReader(el) {
     });
     host.querySelector('input')?.focus({ preventScroll: true });
   }
-  next();
 }
 
 /* ---- Song ---- */
@@ -783,6 +812,7 @@ function viewChart(el) {
 
 /* ===================== router ===================== */
 function route() {
+  closeFocus();
   cleanups.forEach(f => f()); cleanups = [];
   hidePop();
   if (hasTTS) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
